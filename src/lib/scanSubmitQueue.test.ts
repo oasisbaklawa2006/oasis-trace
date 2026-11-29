@@ -369,6 +369,16 @@ describe("scanSubmitQueue", () => {
     expect(getPendingScans()[0].ownerUserId).toBe("u1");
   });
 
+  it("same canonical key across accounts cannot overwrite or remove another owner envelope", async () => {
+    enqueuePendingScan({ idempotencyKey: dispatchKey, payload: dispatchPayload, session });
+    enqueuePendingScan({ idempotencyKey: dispatchKey, payload: dispatchPayload, session: otherSession });
+    expect(getPendingScans()).toHaveLength(2);
+    submitMock.mockResolvedValueOnce({ ok: true, status: "submitted", message: "acknowledged" });
+    await flushScanSubmitQueue(otherSession);
+    expect(getPendingScans()).toHaveLength(1);
+    expect(getPendingScans()[0].ownerUserId).toBe("u1");
+  });
+
   it("getRetryableQueueSize scopes to registered session owner", () => {
     enqueuePendingScan({
       idempotencyKey: "k-session",
