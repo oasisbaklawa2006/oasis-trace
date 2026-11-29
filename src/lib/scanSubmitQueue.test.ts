@@ -103,6 +103,21 @@ describe("scanSubmitQueue", () => {
     expect(pending[0].scanHistoryId).toBe("hist-1");
   });
 
+  it("returns missing Supabase preview without persisting a retry", async () => {
+    const preview = {
+      ok: false,
+      status: "preview_only",
+      message: "Local demonstration only — no Central submission",
+      failureReason: "missing_supabase",
+    };
+    submitMock.mockResolvedValueOnce(preview);
+
+    const result = await submitWithOfflineRetry({ idempotencyKey: dispatchKey, payload: dispatchPayload, session });
+
+    expect(result).toEqual(preview);
+    expect(getPendingScans()).toHaveLength(0);
+  });
+
   it("rejects invalid contract before offline enqueue", async () => {
     vi.mocked(isOnline).mockReturnValue(false);
 
@@ -415,6 +430,28 @@ describe("scanSubmitQueue", () => {
 
     expect(resolved).toEqual([{ key: "k-bg", status: "submitted" }]);
     off();
+  });
+
+  it("persists a replay rejection for its owner without notifying the newly active account", async () => {
+    let currentSession = session;
+    registerScanQueueSessionProvider(() => currentSession);
+    enqueuePendingScan({ idempotencyKey: dispatchKey, payload: dispatchPayload, session });
+    enqueuePendingScan({ idempotencyKey: dispatchKey, payload: dispatchPayload, session: otherSession });
+    const listener = vi.fn();
+    const off = subscribeScanSubmitResolution(listener);
+    submitMock.mockImplementationOnce(async () => {
+      currentSession = otherSession;
+      return { ok: false, status: "failed", message: "Forbidden", failureReason: "forbidden" };
+    });
+
+    try {
+      expect(await flushScanSubmitQueue(session)).toMatchObject({ permanent: 1 });
+      expect(getPermanentFailures()).toMatchObject([{ ownerUserId: "u1", failureReason: "forbidden" }]);
+      expect(getRetryableQueueSize()).toBe(1);
+      expect(listener).not.toHaveBeenCalled();
+    } finally {
+      off();
+    }
   });
 
   it("emits resolution when background flush hits permanent failure", async () => {

@@ -258,6 +258,10 @@ export async function submitWithOfflineRetry(
     return result;
   }
 
+  if (result.status === "preview_only" && result.failureReason === "missing_supabase") {
+    return result;
+  }
+
   if (isPermanentSubmitFailure(result.failureReason)) {
     enqueuePendingScan(req);
     markPermanentFailure(req.idempotencyKey, result, req.session.user.id);
@@ -329,7 +333,7 @@ export async function flushScanSubmitQueue(
 
       if (isPermanentSubmitFailure(result.failureReason)) {
         markPermanentFailure(item.idempotencyKey, result, item.ownerUserId);
-        emitScanSubmitResolution(item.idempotencyKey, result);
+        if (!sessionProvider || currentOwnerId() === item.ownerUserId) emitScanSubmitResolution(item.idempotencyKey, result);
         permanent++;
         continue;
       }
