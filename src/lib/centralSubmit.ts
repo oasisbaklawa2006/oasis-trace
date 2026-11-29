@@ -1,11 +1,11 @@
 /**
- * Client for Central scan submit via Supabase Edge Function (no secrets in browser).
+ * Client for Core-owned atomic Central scan receipt RPC (no browser authority).
  */
 import { supabase, supabaseConfigured } from "@/lib/supabase";
 import { requireSubmitRole } from "@/lib/roles";
 import type { Session } from "@supabase/supabase-js";
 import type { CentralScanSyncStatus } from "@/lib/centralScanStatus";
-import { listTable, updateRow } from "@/lib/data";
+import { deterministicScanHistoryId } from "@/lib/scanService";
 import { getScanUserMessage } from "@/lib/scanContract";
 import { validateCentralSubmitEnvelope } from "@/lib/centralTraceContract";
 import { errorMessage } from "@/lib/utils";
@@ -31,131 +31,49 @@ export interface CentralSubmitResult {
   failureReason?: string;
 }
 
-/** A legacy synthetic or missing reference is never evidence of a committed scan. */
-function isReceiptReference(value: unknown): value is string {
-  return typeof value === "string" && value.trim().length > 0 &&
-    !/^(?:MOCK-CENTRAL-|DRY-RUN-|CENTRAL-\d+$)/i.test(value.trim());
-}
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-async function patchScanHistoryMetadata(
-  scanHistoryId: string,
-  patch: Record<string, unknown>,
-): Promise<void> {
-  try {
-    const rows = await listTable<{ id: string; metadata?: Record<string, unknown> }>(
-      "ols_scan_history",
-      { limit: 1000 },
-    );
-    const row = rows.find(r => r.id === scanHistoryId);
-    if (!row) return;
-    await updateRow("ols_scan_history", scanHistoryId, {
-      metadata: { ...(row.metadata || {}), ...patch },
-    });
-  } catch (err: unknown) {
-    // Log metadata patch failures but don't crash submit flows — the scan may still have been recorded in Central.
-    console.warn(`[ols] Failed to patch scan history metadata for ${scanHistoryId}:`, errorMessage(err));
+async function submitViaCore(req: CentralSubmitRequest): Promise<CentralSubmitResult> {
+  if (!supabase || !req.session?.user?.id) {
+    return { ok: false, status: "failed", message: "Core session required", failureReason: "unauthenticated" };
   }
-}
-
-async function submitViaEdgeFunction(req: CentralSubmitRequest): Promise<CentralSubmitResult> {
-  if (!supabase) {
-    return {
-      ok: false,
-      status: "failed",
-      message: "Supabase not configured",
-      failureReason: "missing_supabase",
-    };
+  const actor = req.session.user.id;
+  const history = await deterministicScanHistoryId(req.idempotencyKey);
+  if (req.scanHistoryId !== undefined && req.scanHistoryId !== history) {
+    return { ok: false, status: "failed", message: "Scan history identity mismatch", failureReason: "invalid_contract" };
   }
-
-  let { data, error } = await supabase.functions.invoke("submit-central-scan", {
-    body: {
-      idempotency_key: req.idempotencyKey,
-      payload: req.payload,
-      scan_history_id: req.scanHistoryId ?? null,
-    },
+  const { data, error } = await supabase.rpc("trace_submit_order_scan_v1", {
+    p_idempotency_key: req.idempotencyKey,
+    p_payload: req.payload,
+    p_scan_history_id: history,
+    p_expected_actor_id: actor,
   });
-
-  // Supabase exposes HTTP 409 as an invocation error. Only an explicit
-  // duplicate receipt may settle it; every other response remains a failure.
-  if (error && error.context instanceof Response && error.context.status === 409) {
-    const body = await error.context.clone().json().catch(() => null);
-    if (body && body.duplicate === true) {
-      data = body;
-      error = null;
-    }
-  }
-
   if (error) {
-    const msg = error.message || "Edge function error";
-    if (req.scanHistoryId) {
-      await patchScanHistoryMetadata(req.scanHistoryId, {
-        central_sync_status: "failed",
-        central_failure_reason: msg,
-      });
-    }
-    return { ok: false, status: "failed", message: msg, failureReason: msg };
+    const msg = error.message || "Core submission failed";
+    const reason = error.code === "42501" || error.code === "P0001" ? "forbidden"
+      : error.code === "22023" ? "invalid_contract"
+      : error.code === "23505" || error.code === "55000" ? "reconciliation_required"
+      : msg;
+    return { ok: false, status: "failed", message: msg, failureReason: reason };
   }
-
   const result = data as {
-    ok?: boolean;
-    duplicate?: boolean;
-    message?: string;
-    status?: CentralScanSyncStatus;
-    central_reference?: string;
-    submitted_at?: string;
-    failure_reason?: string;
-    dry_run?: boolean;
+    ok?: boolean; duplicate?: boolean; status?: CentralScanSyncStatus; central_reference?: string;
+    submitted_at?: string; receipt_authority?: string; idempotency_key?: string;
+    scan_history_id?: string; actor_id?: string; dry_run?: boolean;
   } | null;
-
-  if (!result || result.dry_run === true ||
-      ((result.ok === true || result.duplicate === true) &&
-        (result.status !== "submitted" || !isReceiptReference(result.central_reference) ||
-         typeof result.submitted_at !== "string" || !Number.isFinite(Date.parse(result.submitted_at))))) {
-    return { ok: false, status: "failed", message: "No authoritative Central receipt received", failureReason: "unconfirmed_receipt" };
+  if (!result || result.dry_run === true || result.status !== "submitted" ||
+      result.receipt_authority !== "core_trace_order_scan_v1" ||
+      result.idempotency_key !== req.idempotencyKey || result.scan_history_id !== history ||
+      result.actor_id !== actor || typeof result.central_reference !== "string" ||
+      !UUID.test(result.central_reference) || typeof result.submitted_at !== "string" ||
+      !Number.isFinite(Date.parse(result.submitted_at)) ||
+      !((result.ok === true && result.duplicate !== true) || (result.ok === false && result.duplicate === true))) {
+    return { ok: false, status: "failed", message: "No authoritative Core receipt received", failureReason: "unconfirmed_receipt" };
   }
-
-  if (result.duplicate === true) {
-    return {
-      ok: false,
-      duplicate: true,
-      status: "submitted",
-      message: getScanUserMessage("scan_already_recorded"),
-      centralReference: result.central_reference,
-      submittedAt: result.submitted_at,
-    };
-  }
-
-  if (result.ok !== true) {
-    const failureReason = result.failure_reason || result.message || "Submit failed";
-    if (req.scanHistoryId) {
-      await patchScanHistoryMetadata(req.scanHistoryId, {
-        central_sync_status: "failed",
-        central_failure_reason: failureReason,
-      });
-    }
-    return {
-      ok: false,
-      status: "failed",
-      message: failureReason,
-      failureReason,
-    };
-  }
-
-  if (req.scanHistoryId) {
-    await patchScanHistoryMetadata(req.scanHistoryId, {
-      central_sync_status: "submitted",
-      central_reference: result.central_reference,
-      central_submitted_at: result.submitted_at,
-      central_failure_reason: null,
-    });
-  }
-
   return {
-    ok: true,
-    status: "submitted",
-    message: "Submitted to Central",
-    centralReference: result.central_reference,
-    submittedAt: result.submitted_at,
+    ok: result.ok === true, duplicate: result.duplicate === true ? true : undefined,
+    status: "submitted", message: result.duplicate ? getScanUserMessage("scan_already_recorded") : "Submitted to Central",
+    centralReference: result.central_reference, submittedAt: result.submitted_at,
   };
 }
 
@@ -223,7 +141,7 @@ export async function submitCentralScan(req: CentralSubmitRequest): Promise<Cent
     };
   }
 
-  return submitViaEdgeFunction(normalizedReq);
+  return submitViaCore(normalizedReq);
 }
 
 /** Retry a failed submit (same idempotency key). */
