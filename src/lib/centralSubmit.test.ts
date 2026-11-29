@@ -2,9 +2,10 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { submitCentralScan, retryCentralScan } from "./centralSubmit";
 import type { Session } from "@supabase/supabase-js";
 
+const backend = vi.hoisted(() => ({ configured: false, invoke: vi.fn() }));
 vi.mock("@/lib/supabase", () => ({
-  supabaseConfigured: false,
-  supabase: null,
+  get supabaseConfigured() { return backend.configured; },
+  get supabase() { return backend.configured ? { functions: { invoke: backend.invoke } } : null; },
 }));
 
 vi.mock("@/lib/data", () => ({
@@ -32,6 +33,8 @@ const session = {
 describe("submitCentralScan", () => {
   beforeEach(() => {
     localStorage.clear();
+    backend.configured = false;
+    backend.invoke.mockReset();
     vi.stubEnv("VITE_CENTRAL_SCAN_SUBMIT_ENABLED", "true");
   });
 
@@ -90,51 +93,71 @@ describe("submitCentralScan", () => {
     expect(r.failureReason).toBe("invalid_contract");
   });
 
-  it("submits successfully in mock mode", async () => {
-    const r = await submitCentralScan({
-      idempotencyKey: "barcode_app|dispatch_gate|CTN-SO-2026-0001|550e8400-e29b-41d4-a716-446655440001",
-      payload: dispatchPayload,
-      session,
-      scanHistoryId: "hist-1",
-    });
-    expect(r.ok).toBe(true);
-    expect(r.status).toBe("submitted");
-    expect(r.centralReference).toMatch(/^MOCK-CENTRAL-/);
+  const key = "barcode_app|dispatch_gate|CTN-SO-2026-0001|550e8400-e29b-41d4-a716-446655440001";
+  const request = { idempotencyKey: key, payload: dispatchPayload, session, scanHistoryId: "hist-1" };
+  const receipt = { ok: true, status: "submitted", central_reference: "550e8400-e29b-41d4-a716-446655440099", submitted_at: "2026-11-29T00:00:00Z" };
+
+  it("keeps demonstration mode preview-only even on retry", async () => {
+    const first = await submitCentralScan(request);
+    expect(first).toMatchObject({ ok: false, status: "preview_only" });
+    expect(first.centralReference).toBeUndefined();
+    const retry = await retryCentralScan(request);
+    expect(retry).toMatchObject({ ok: false, status: "preview_only" });
+    expect(retry.duplicate).toBeUndefined();
+    expect(backend.invoke).not.toHaveBeenCalled();
   });
 
-  it("blocks duplicate submit", async () => {
-    const key = "barcode_app|dispatch_gate|CTN-SO-2026-0001|550e8400-e29b-41d4-a716-446655440001";
-    await submitCentralScan({ idempotencyKey: key, payload: dispatchPayload, session });
-    const dup = await submitCentralScan({ idempotencyKey: key, payload: dispatchPayload, session });
-    expect(dup.duplicate).toBe(true);
-    expect(dup.message).toBe("Scan already recorded");
+  it("ignores historical mock submissions when retrying with a configured backend", async () => {
+    localStorage.setItem("ols_central_scan_submissions_mock", JSON.stringify({ [key]: { status: "submitted" } }));
+    backend.configured = true;
+    backend.invoke.mockResolvedValue({ data: receipt, error: null });
+    const r = await submitCentralScan({ ...request, idempotencyKey: `  ${key}  ` });
+    expect(r).toMatchObject({ ok: true, status: "submitted", centralReference: receipt.central_reference });
+    expect(backend.invoke).toHaveBeenCalledWith("submit-central-scan", expect.objectContaining({ body: expect.objectContaining({ idempotency_key: key }) }));
   });
 
-  it("blocks padded idempotency key duplicate in mock mode", async () => {
-    const key = "barcode_app|dispatch_gate|CTN-SO-2026-0001|550e8400-e29b-41d4-a716-446655440001";
-    await submitCentralScan({ idempotencyKey: key, payload: dispatchPayload, session });
-    const dup = await submitCentralScan({
-      idempotencyKey: `  ${key}  `,
-      payload: dispatchPayload,
-      session,
-    });
-    expect(dup.duplicate).toBe(true);
-    expect(dup.message).toBe("Scan already recorded");
+  it.each([
+    null,
+    { ...receipt, dry_run: true },
+    { ...receipt, central_reference: "DRY-RUN-123" },
+    { ...receipt, central_reference: "MOCK-CENTRAL-123" },
+    { ...receipt, central_reference: "CENTRAL-123" },
+    { ...receipt, central_reference: undefined },
+    { ...receipt, submitted_at: undefined },
+    { ...receipt, status: "retry_pending" },
+    { duplicate: true, status: "submitted" },
+  ])("rejects an unconfirmed or synthetic receipt: %j", async data => {
+    backend.configured = true;
+    backend.invoke.mockResolvedValue({ data, error: null });
+    const r = await submitCentralScan(request);
+    expect(r).toMatchObject({ ok: false, status: "failed", failureReason: "unconfirmed_receipt" });
+    expect(r.duplicate).toBeUndefined();
   });
 
-  it("retry after mock failure path uses same key", async () => {
-    const key = "barcode_app|dispatch_gate|CTN-SO-2026-0001|550e8400-e29b-41d4-a716-446655440001";
-    const first = await submitCentralScan({
-      idempotencyKey: key,
-      payload: dispatchPayload,
-      session,
-    });
-    expect(first.ok).toBe(true);
-    const retry = await retryCentralScan({
-      idempotencyKey: key,
-      payload: dispatchPayload,
-      session,
-    });
-    expect(retry.duplicate).toBe(true);
+  it("accepts an explicit duplicate only with a committed receipt", async () => {
+    backend.configured = true;
+    backend.invoke.mockResolvedValue({ data: { ...receipt, ok: false, duplicate: true }, error: null });
+    expect(await submitCentralScan(request)).toMatchObject({ ok: false, duplicate: true, status: "submitted", centralReference: receipt.central_reference });
+  });
+
+  it("accepts a verified duplicate from an HTTP 409 only with an explicit receipt", async () => {
+    backend.configured = true;
+    backend.invoke.mockResolvedValue({ data: null, error: { message: "Conflict", context: new Response(JSON.stringify({ ...receipt, ok: false, duplicate: true }), { status: 409 }) } });
+    expect(await submitCentralScan(request)).toMatchObject({ ok: false, duplicate: true, status: "submitted" });
+  });
+
+  it("never converts a failed response into a submitted status", async () => {
+    backend.configured = true;
+    backend.invoke.mockResolvedValue({ data: { ...receipt, ok: false }, error: null });
+    expect(await submitCentralScan(request)).toMatchObject({ ok: false, status: "failed" });
+  });
+
+  it("keeps transport errors retryable with the same key", async () => {
+    backend.configured = true;
+    backend.invoke.mockResolvedValueOnce({ data: null, error: { message: "network timeout" } })
+      .mockResolvedValueOnce({ data: receipt, error: null });
+    expect(await submitCentralScan(request)).toMatchObject({ ok: false, status: "failed" });
+    expect(await retryCentralScan(request)).toMatchObject({ ok: true, status: "submitted" });
+    expect(backend.invoke.mock.calls.map(call => call[1].body.idempotency_key)).toEqual([key, key]);
   });
 });
