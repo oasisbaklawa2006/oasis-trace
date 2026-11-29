@@ -5,7 +5,7 @@
  * deterministic idempotency key, bounded exponential backoff, FIFO ordering, and
  * visible permanent-authority rejection (no silent drop or duplicate submit).
  *
- * Does not invent scan success — delegates to centralSubmit + Core edge function.
+ * Does not invent scan success — delegates to centralSubmit + Core atomic RPC.
  */
 import type { Session } from "@supabase/supabase-js";
 import { isOnline, subscribeOnline } from "@/lib/data";
@@ -98,7 +98,7 @@ function upsertEnvelope(req: CentralSubmitRequest): PendingScanEnvelope {
   }
 
   const queue = loadQueue();
-  const existing = queue.find(e => e.idempotencyKey === req.idempotencyKey);
+  const existing = queue.find(e => e.idempotencyKey === req.idempotencyKey && e.ownerUserId === ownerUserId);
   if (existing && !existing.permanentFailure) {
     return existing;
   }
@@ -111,7 +111,7 @@ function upsertEnvelope(req: CentralSubmitRequest): PendingScanEnvelope {
     attempts: 0,
     nextRetryAt: Date.now(),
   };
-  const withoutDup = queue.filter(e => e.idempotencyKey !== req.idempotencyKey);
+  const withoutDup = queue.filter(e => e.idempotencyKey !== req.idempotencyKey || e.ownerUserId !== ownerUserId);
   withoutDup.push(envelope);
   saveQueue(withoutDup);
   return envelope;
@@ -122,8 +122,8 @@ export function enqueuePendingScan(req: CentralSubmitRequest): PendingScanEnvelo
   return upsertEnvelope(req);
 }
 
-export function removePendingScan(idempotencyKey: string): void {
-  const queue = loadQueue().filter(e => e.idempotencyKey !== idempotencyKey);
+export function removePendingScan(idempotencyKey: string, ownerUserId = currentOwnerId()): void {
+  const queue = loadQueue().filter(e => e.idempotencyKey !== idempotencyKey || e.ownerUserId !== ownerUserId);
   saveQueue(queue);
 }
 
@@ -164,9 +164,10 @@ function emitScanSubmitResolution(idempotencyKey: string, result: CentralSubmitR
 function markPermanentFailure(
   idempotencyKey: string,
   result: CentralSubmitResult,
+  ownerUserId: string,
 ): PendingScanEnvelope | undefined {
   const queue = loadQueue();
-  const idx = queue.findIndex(e => e.idempotencyKey === idempotencyKey);
+  const idx = queue.findIndex(e => e.idempotencyKey === idempotencyKey && e.ownerUserId === ownerUserId);
   if (idx < 0) return undefined;
   const updated: PendingScanEnvelope = {
     ...queue[idx],
@@ -179,9 +180,9 @@ function markPermanentFailure(
   return updated;
 }
 
-function recordTransientFailure(idempotencyKey: string, message: string): void {
+function recordTransientFailure(idempotencyKey: string, message: string, ownerUserId: string): void {
   const queue = loadQueue();
-  const idx = queue.findIndex(e => e.idempotencyKey === idempotencyKey);
+  const idx = queue.findIndex(e => e.idempotencyKey === idempotencyKey && e.ownerUserId === ownerUserId);
   if (idx < 0) return;
   const item = queue[idx];
   const attempts = item.attempts + 1;
@@ -242,7 +243,7 @@ export async function submitWithOfflineRetry(
     result = await submitCentralScan(req);
   } catch (err: unknown) {
     enqueuePendingScan(req);
-    recordTransientFailure(req.idempotencyKey, errorMessage(err));
+    recordTransientFailure(req.idempotencyKey, errorMessage(err), req.session.user.id);
     return {
       ok: false,
       status: "retry_pending",
@@ -252,19 +253,19 @@ export async function submitWithOfflineRetry(
     };
   }
 
-  if (result.ok || result.duplicate) {
-    removePendingScan(req.idempotencyKey);
+  if (result.status === "submitted" && (result.ok || result.duplicate)) {
+    removePendingScan(req.idempotencyKey, req.session.user.id);
     return result;
   }
 
   if (isPermanentSubmitFailure(result.failureReason)) {
     enqueuePendingScan(req);
-    markPermanentFailure(req.idempotencyKey, result);
+    markPermanentFailure(req.idempotencyKey, result, req.session.user.id);
     return result;
   }
 
   enqueuePendingScan(req);
-  recordTransientFailure(req.idempotencyKey, result.message);
+  recordTransientFailure(req.idempotencyKey, result.message, req.session.user.id);
   return {
     ...result,
     status: "retry_pending",
@@ -292,11 +293,10 @@ export async function flushScanSubmitQueue(
     const queue = getPendingScans();
 
     for (const item of queue) {
+      if (!item.ownerUserId || item.ownerUserId !== session.user.id) continue;
+      if (sessionProvider && currentOwnerId() !== session.user.id) break;
       if (item.permanentFailure) {
         permanent++;
-        continue;
-      }
-      if (!item.ownerUserId || item.ownerUserId !== session.user.id) {
         continue;
       }
       if (!shouldAttemptNow(item, now)) {
@@ -315,26 +315,26 @@ export async function flushScanSubmitQueue(
       try {
         result = await submitCentralScan(req);
       } catch (err: unknown) {
-        recordTransientFailure(item.idempotencyKey, errorMessage(err));
+        recordTransientFailure(item.idempotencyKey, errorMessage(err), item.ownerUserId);
         failed++;
         break;
       }
 
-      if (result.ok || result.duplicate) {
-        removePendingScan(item.idempotencyKey);
-        emitScanSubmitResolution(item.idempotencyKey, result);
+      if (result.status === "submitted" && (result.ok || result.duplicate)) {
+        removePendingScan(item.idempotencyKey, item.ownerUserId);
+        if (!sessionProvider || currentOwnerId() === item.ownerUserId) emitScanSubmitResolution(item.idempotencyKey, result);
         ok++;
         continue;
       }
 
       if (isPermanentSubmitFailure(result.failureReason)) {
-        markPermanentFailure(item.idempotencyKey, result);
+        markPermanentFailure(item.idempotencyKey, result, item.ownerUserId);
         emitScanSubmitResolution(item.idempotencyKey, result);
         permanent++;
         continue;
       }
 
-      recordTransientFailure(item.idempotencyKey, result.message);
+      recordTransientFailure(item.idempotencyKey, result.message, item.ownerUserId);
       failed++;
       break;
     }
