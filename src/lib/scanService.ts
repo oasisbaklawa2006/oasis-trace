@@ -3,6 +3,7 @@
  * idempotency guard, local scan history, ready_to_submit status.
  */
 import { insertRow, isDuplicateError } from "@/lib/data";
+import { supabaseConfigured } from "@/lib/supabase";
 import { validateBarcodeIdentity } from "@/lib/barcodeIdentity";
 import {
   buildCartonIdentityScanPayload,
@@ -123,7 +124,7 @@ export async function deterministicScanHistoryId(idempotencyKey: string): Promis
 }
 
 type RecordScanEventResult =
-  | { ok: true; scanHistoryId: string }
+  | { ok: true; scanHistoryId: string; persisted: boolean }
   | { ok: false; duplicate: true };
 
 async function recordCentralScanEvent(opts: {
@@ -137,6 +138,8 @@ async function recordCentralScanEvent(opts: {
   syncStatus?: "preview_only" | "ready_to_submit";
 }): Promise<RecordScanEventResult> {
   const scanHistoryId = await deterministicScanHistoryId(opts.idempotencyKey);
+  // Live history is written only by the atomic Core RPC, not by the browser.
+  if (supabaseConfigured) return { ok: true, scanHistoryId, persisted: false };
   try {
     await insertRow<{ id: string }>("ols_scan_history", {
       id: scanHistoryId,
@@ -151,7 +154,7 @@ async function recordCentralScanEvent(opts: {
         central_sync_status: opts.syncStatus ?? (opts.result === "green" ? "ready_to_submit" : "preview_only"),
       },
     });
-    return { ok: true, scanHistoryId };
+    return { ok: true, scanHistoryId, persisted: true };
   } catch (err: unknown) {
     if (isDuplicateError(err)) {
       return { ok: false, duplicate: true };
@@ -256,7 +259,7 @@ export async function processDispatchGateCtnSoScan(
       payload,
       readyForCentral: false,
       centralSyncStatus: "preview_only",
-      recorded: true,
+      recorded: recorded.persisted,
     };
   }
 
@@ -289,7 +292,7 @@ export async function processDispatchGateCtnSoScan(
     idempotencyKey,
     payload: stampedPayload,
     messageCode: "gate_scan_verified",
-    userMessage: getScanUserMessage("gate_scan_verified"),
+    userMessage: supabaseConfigured ? "Order barcode matches — awaiting Core receipt, not Gate release" : getScanUserMessage("gate_scan_verified"),
     syncStatus: "ready_to_submit",
   });
   if (!recorded.ok) return duplicateScanResult(idempotencyKey);
@@ -298,7 +301,7 @@ export async function processDispatchGateCtnSoScan(
   // multiple shipping labels (see resolveUnambiguousShippingLabelId).
   const shippingLabelId = resolveUnambiguousShippingLabelId(order.order_number, resolutionCtx);
 
-  await insertRow("ols_gate_scans", {
+  if (recorded.persisted) await insertRow("ols_gate_scans", {
     qr_ref: match.scanned,
     shipping_label_id: shippingLabelId,
     result: "green",
@@ -307,14 +310,14 @@ export async function processDispatchGateCtnSoScan(
 
   return {
     ok: true,
-    userMessage: getScanUserMessage("gate_scan_verified"),
+    userMessage: supabaseConfigured ? "Order barcode matches — awaiting Core receipt, not Gate release" : getScanUserMessage("gate_scan_verified"),
     messageCode: "gate_scan_verified",
     idempotencyKey,
     scanHistoryId: recorded.scanHistoryId,
     payload: stampedPayload,
     readyForCentral: true,
     centralSyncStatus: "ready_to_submit",
-    recorded: true,
+    recorded: recorded.persisted,
   };
 }
 
@@ -420,7 +423,7 @@ export async function processCartonIdentityScan(
       payload,
       readyForCentral: false,
       centralSyncStatus: "preview_only",
-      recorded: true,
+      recorded: recorded.persisted,
     };
   }
 
@@ -453,20 +456,20 @@ export async function processCartonIdentityScan(
     idempotencyKey,
     payload: stampedPayload,
     messageCode: "carton_identity_verified",
-    userMessage: getScanUserMessage("carton_identity_verified"),
+    userMessage: supabaseConfigured ? "Order barcode matches — awaiting Core receipt" : getScanUserMessage("carton_identity_verified"),
     syncStatus: "ready_to_submit",
   });
   if (!recorded.ok) return duplicateScanResult(idempotencyKey);
 
   return {
     ok: true,
-    userMessage: getScanUserMessage("carton_identity_verified"),
+    userMessage: supabaseConfigured ? "Order barcode matches — awaiting Core receipt" : getScanUserMessage("carton_identity_verified"),
     messageCode: "carton_identity_verified",
     idempotencyKey,
     scanHistoryId: recorded.scanHistoryId,
     payload: stampedPayload,
     readyForCentral: true,
     centralSyncStatus: "ready_to_submit",
-    recorded: true,
+    recorded: recorded.persisted,
   };
 }
