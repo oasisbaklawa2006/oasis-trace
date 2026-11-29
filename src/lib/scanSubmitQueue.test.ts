@@ -298,7 +298,7 @@ describe("scanSubmitQueue", () => {
       session,
     });
     expect(getPendingScans()).toHaveLength(1);
-    removePendingScan("k-remove");
+    removePendingScan("k-remove", "u1");
     expect(getPendingScans()).toHaveLength(0);
   });
 
