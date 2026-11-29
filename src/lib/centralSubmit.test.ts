@@ -140,6 +140,12 @@ describe("submitCentralScan", () => {
     expect(await submitCentralScan(request)).toMatchObject({ ok: false, duplicate: true, status: "submitted", centralReference: receipt.central_reference });
   });
 
+  it("accepts a verified duplicate from an HTTP 409 only with an explicit receipt", async () => {
+    backend.configured = true;
+    backend.invoke.mockResolvedValue({ data: null, error: { message: "Conflict", context: new Response(JSON.stringify({ ...receipt, ok: false, duplicate: true }), { status: 409 }) } });
+    expect(await submitCentralScan(request)).toMatchObject({ ok: false, duplicate: true, status: "submitted" });
+  });
+
   it("never converts a failed response into a submitted status", async () => {
     backend.configured = true;
     backend.invoke.mockResolvedValue({ data: { ...receipt, ok: false }, error: null });
