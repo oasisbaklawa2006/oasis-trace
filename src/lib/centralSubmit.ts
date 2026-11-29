@@ -31,37 +31,10 @@ export interface CentralSubmitResult {
   failureReason?: string;
 }
 
-const MOCK_SUBMISSIONS_KEY = "ols_central_scan_submissions_mock";
-
-function loadMockSubmissions(): Record<string, CentralSubmitResult & { payload: unknown }> {
-  try {
-    return JSON.parse(localStorage.getItem(MOCK_SUBMISSIONS_KEY) || "{}");
-  } catch {
-    return {};
-  }
-}
-
-function saveMockSubmission(key: string, value: CentralSubmitResult & { payload: unknown }) {
-  const all = loadMockSubmissions();
-  all[key] = value;
-  localStorage.setItem(MOCK_SUBMISSIONS_KEY, JSON.stringify(all));
-}
-
-export async function hasCentralSubmission(idempotencyKey: string): Promise<boolean> {
-  if (supabaseConfigured && supabase) {
-    try {
-      const { data, error } = await supabase
-        .from("ols_central_scan_submissions")
-        .select("status")
-        .eq("idempotency_key", idempotencyKey)
-        .maybeSingle();
-      if (!error && data?.status === "submitted") return true;
-    } catch {
-      /* table may not exist yet — fall through */
-    }
-  }
-  const mock = loadMockSubmissions()[idempotencyKey];
-  return mock?.status === "submitted";
+/** A legacy synthetic or missing reference is never evidence of a committed scan. */
+function isReceiptReference(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length > 0 &&
+    !/^(?:MOCK-CENTRAL-|DRY-RUN-|CENTRAL-\d+$)/i.test(value.trim());
 }
 
 async function patchScanHistoryMetadata(
@@ -121,7 +94,15 @@ async function submitViaEdgeFunction(req: CentralSubmitRequest): Promise<Central
     central_reference?: string;
     submitted_at?: string;
     failure_reason?: string;
-  };
+    dry_run?: boolean;
+  } | null;
+
+  if (!result || result.dry_run === true ||
+      ((result.ok || result.duplicate) &&
+        (result.status !== "submitted" || !isReceiptReference(result.central_reference) ||
+         typeof result.submitted_at !== "string" || !Number.isFinite(Date.parse(result.submitted_at))))) {
+    return { ok: false, status: "failed", message: "No authoritative Central receipt received", failureReason: "unconfirmed_receipt" };
+  }
 
   if (result.duplicate) {
     return {
@@ -144,7 +125,7 @@ async function submitViaEdgeFunction(req: CentralSubmitRequest): Promise<Central
     }
     return {
       ok: false,
-      status: (result.status as CentralScanSyncStatus) || "failed",
+      status: "failed",
       message: failureReason,
       failureReason,
     };
@@ -155,6 +136,7 @@ async function submitViaEdgeFunction(req: CentralSubmitRequest): Promise<Central
       central_sync_status: "submitted",
       central_reference: result.central_reference,
       central_submitted_at: result.submitted_at,
+      central_failure_reason: null,
     });
   }
 
@@ -167,52 +149,8 @@ async function submitViaEdgeFunction(req: CentralSubmitRequest): Promise<Central
   };
 }
 
-async function submitViaMock(req: CentralSubmitRequest): Promise<CentralSubmitResult> {
-  const existing = loadMockSubmissions()[req.idempotencyKey];
-  if (existing?.status === "submitted") {
-    return {
-      ok: false,
-      duplicate: true,
-      status: "submitted",
-      message: getScanUserMessage("scan_already_recorded"),
-      centralReference: existing.centralReference,
-      submittedAt: existing.submittedAt,
-    };
-  }
-
-  if (req.payload.verification_status !== "verified") {
-    return {
-      ok: false,
-      status: "failed",
-      message: "Only verified scans can be submitted",
-      failureReason: "not_verified",
-    };
-  }
-
-  const ref = `MOCK-CENTRAL-${Date.now()}`;
-  const submittedAt = new Date().toISOString();
-  const result: CentralSubmitResult = {
-    ok: true,
-    status: "submitted",
-    message: "Submitted to Central (mock)",
-    centralReference: ref,
-    submittedAt,
-  };
-  saveMockSubmission(req.idempotencyKey, { ...result, payload: req.payload });
-
-  if (req.scanHistoryId) {
-    await patchScanHistoryMetadata(req.scanHistoryId, {
-      central_sync_status: "submitted",
-      central_reference: ref,
-      central_submitted_at: submittedAt,
-    });
-  }
-
-  return result;
-}
-
 /**
- * Submit a verified scan payload to Central (edge function or demo mock).
+ * Submit a verified scan payload to Central; local demonstration is preview-only.
  */
 export async function submitCentralScan(req: CentralSubmitRequest): Promise<CentralSubmitResult> {
   if (!req.session?.user) {
@@ -257,21 +195,6 @@ export async function submitCentralScan(req: CentralSubmitRequest): Promise<Cent
     };
   }
 
-  if (await hasCentralSubmission(idempotencyKey)) {
-    return {
-      ok: false,
-      duplicate: true,
-      status: "submitted",
-      message: getScanUserMessage("scan_already_recorded"),
-    };
-  }
-
-  if (normalizedReq.scanHistoryId) {
-    await patchScanHistoryMetadata(normalizedReq.scanHistoryId, {
-      central_sync_status: "retry_pending",
-    });
-  }
-
   if (!isCentralSubmitEnabled()) {
     return {
       ok: false,
@@ -281,20 +204,19 @@ export async function submitCentralScan(req: CentralSubmitRequest): Promise<Cent
     };
   }
 
-  if (supabaseConfigured && supabase) {
-    return submitViaEdgeFunction(normalizedReq);
+  if (!supabaseConfigured || !supabase) {
+    return {
+      ok: false,
+      status: "preview_only",
+      message: "Local demonstration only — no Central submission",
+      failureReason: "missing_supabase",
+    };
   }
 
-  return submitViaMock(normalizedReq);
+  return submitViaEdgeFunction(normalizedReq);
 }
 
 /** Retry a failed submit (same idempotency key). */
 export async function retryCentralScan(req: CentralSubmitRequest): Promise<CentralSubmitResult> {
-  if (req.scanHistoryId) {
-    await patchScanHistoryMetadata(req.scanHistoryId, {
-      central_sync_status: "retry_pending",
-      central_failure_reason: null,
-    });
-  }
   return submitCentralScan(req);
 }
