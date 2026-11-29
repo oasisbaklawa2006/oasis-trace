@@ -66,6 +66,8 @@ export default function GateScan() {
         if (flow.duplicate) {
           feedback("dup");
           toast.warning(flow.userMessage);
+        } else if (flow.ok && !flow.recorded) {
+          toast.info(flow.userMessage);
         } else if (flow.ok) {
           feedback("ok");
           toast.success(flow.userMessage);
@@ -165,7 +167,8 @@ export default function GateScan() {
   }
 
   const fastScan = typeof window !== "undefined" && window.matchMedia("(max-width: 640px)").matches;
-  const showGreen = ctnResult?.ok || legacyResult?.kind === "green";
+  const showGreen = (ctnResult?.ok && ctnResult.recorded) || legacyResult?.kind === "green";
+  const showPending = ctnResult?.ok && !ctnResult.recorded;
   const showRed = (ctnResult && !ctnResult.ok) || legacyResult?.kind === "red";
 
   return (
@@ -173,7 +176,7 @@ export default function GateScan() {
       <PageHeader
         eyebrow="Security"
         title="Exit Gate Scan Control"
-        description="Scan CTN-SO order barcode for Central gate proof, or shipping QR for legacy dispatch clearance."
+        description="Scan CTN-SO for order identity observation (not Gate release), or shipping QR for legacy dispatch clearance."
       />
 
       <div className="grid gap-6 lg:grid-cols-3">
@@ -207,11 +210,13 @@ export default function GateScan() {
             aria-live="polite"
             className={`mt-6 rounded-2xl border-2 p-8 text-center transition-all ${
               !ctnResult && !legacyResult ? "border-dashed border-border bg-surface-muted/30" :
-              showGreen ? "border-success bg-success/10" : "border-destructive bg-destructive/10"
+              showPending ? "border-border bg-surface-muted/30" : showGreen ? "border-success bg-success/10" : "border-destructive bg-destructive/10"
             }`}
           >
             {!ctnResult && !legacyResult ? (
               <p className="text-sm text-muted-foreground">Awaiting scan…</p>
+            ) : showPending ? (
+              <p className="text-lg font-semibold">{ctnResult?.userMessage}</p>
             ) : showGreen ? (
               <div className="text-success">
                 <ShieldCheck size={64} className="mx-auto mb-2" />
