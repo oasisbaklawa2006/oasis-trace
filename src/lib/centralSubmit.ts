@@ -67,13 +67,23 @@ async function submitViaEdgeFunction(req: CentralSubmitRequest): Promise<Central
     };
   }
 
-  const { data, error } = await supabase.functions.invoke("submit-central-scan", {
+  let { data, error } = await supabase.functions.invoke("submit-central-scan", {
     body: {
       idempotency_key: req.idempotencyKey,
       payload: req.payload,
       scan_history_id: req.scanHistoryId ?? null,
     },
   });
+
+  // Supabase exposes HTTP 409 as an invocation error. Only an explicit
+  // duplicate receipt may settle it; every other response remains a failure.
+  if (error && error.context instanceof Response && error.context.status === 409) {
+    const body = await error.context.clone().json().catch(() => null);
+    if (body && body.duplicate === true) {
+      data = body;
+      error = null;
+    }
+  }
 
   if (error) {
     const msg = error.message || "Edge function error";
@@ -98,13 +108,13 @@ async function submitViaEdgeFunction(req: CentralSubmitRequest): Promise<Central
   } | null;
 
   if (!result || result.dry_run === true ||
-      ((result.ok || result.duplicate) &&
+      ((result.ok === true || result.duplicate === true) &&
         (result.status !== "submitted" || !isReceiptReference(result.central_reference) ||
          typeof result.submitted_at !== "string" || !Number.isFinite(Date.parse(result.submitted_at))))) {
     return { ok: false, status: "failed", message: "No authoritative Central receipt received", failureReason: "unconfirmed_receipt" };
   }
 
-  if (result.duplicate) {
+  if (result.duplicate === true) {
     return {
       ok: false,
       duplicate: true,
@@ -115,7 +125,7 @@ async function submitViaEdgeFunction(req: CentralSubmitRequest): Promise<Central
     };
   }
 
-  if (!result.ok) {
+  if (result.ok !== true) {
     const failureReason = result.failure_reason || result.message || "Submit failed";
     if (req.scanHistoryId) {
       await patchScanHistoryMetadata(req.scanHistoryId, {
