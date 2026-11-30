@@ -34,8 +34,7 @@ describe("submit-central-scan trusted role authorization", () => {
   });
 
   it.each([undefined, null, [], "admin", { ols_roles: "admin" }, { ols_roles: [] },
-    { ols_roles: [1, "admin"] }, { ols_roles: ["ADMIN"] }, { ols_roles: ["buyer"] }])
-    ("fails closed for malformed or unauthorized metadata: %j", (app_metadata) => {
+    { ols_roles: [1, "admin"] }, { ols_roles: ["ADMIN"] }, { ols_roles: ["buyer"] }])("fails closed for malformed or unauthorized metadata: %j", (app_metadata) => {
       expect(canSubmitCentralScan({ app_metadata })).toBe(false);
     });
 });
