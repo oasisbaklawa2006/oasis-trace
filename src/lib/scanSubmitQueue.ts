@@ -66,24 +66,28 @@ function notify() {
   listeners.forEach(l => l(size));
 }
 
-function loadQueue(): PendingScanEnvelope[] {
+function loadQueue(strict = false): PendingScanEnvelope[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw) as PendingScanEnvelope[];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
+    if (!Array.isArray(parsed)) throw new Error("Invalid stored scan queue");
+    return parsed;
+  } catch (error) {
+    if (strict) throw error;
     return [];
   }
 }
 
-function saveQueue(items: PendingScanEnvelope[]) {
+function saveQueue(items: PendingScanEnvelope[]): boolean {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
   } catch {
-    /* quota / private mode — best effort */
+    // Never acknowledge a newly queued scan if durable storage failed.
+    return false;
   }
   notify();
+  return true;
 }
 
 function backoffMs(attempts: number): number {
@@ -97,7 +101,7 @@ function upsertEnvelope(req: CentralSubmitRequest): PendingScanEnvelope {
     throw new Error("Session required to enqueue scan submission");
   }
 
-  const queue = loadQueue();
+  const queue = loadQueue(true);
   const existing = queue.find(e => e.idempotencyKey === req.idempotencyKey && e.ownerUserId === ownerUserId);
   if (existing && !existing.permanentFailure) {
     return existing;
@@ -113,13 +117,31 @@ function upsertEnvelope(req: CentralSubmitRequest): PendingScanEnvelope {
   };
   const withoutDup = queue.filter(e => e.idempotencyKey !== req.idempotencyKey || e.ownerUserId !== ownerUserId);
   withoutDup.push(envelope);
-  saveQueue(withoutDup);
+  if (!saveQueue(withoutDup)) throw new Error("Scan queue storage unavailable");
   return envelope;
 }
 
 /** Persist a scan envelope for later replay (idempotent on key). */
 export function enqueuePendingScan(req: CentralSubmitRequest): PendingScanEnvelope {
   return upsertEnvelope(req);
+}
+
+function tryEnqueue(req: CentralSubmitRequest): boolean {
+  try {
+    enqueuePendingScan(req);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function storageFailure(): CentralSubmitResult {
+  return {
+    ok: false,
+    status: "failed",
+    message: "Scan could not be saved for retry. Keep the barcode and retry when storage or connectivity is restored.",
+    failureReason: "queue_storage_unavailable",
+  };
 }
 
 export function removePendingScan(idempotencyKey: string, ownerUserId = currentOwnerId()): void {
@@ -229,7 +251,7 @@ export async function submitWithOfflineRetry(
   }
 
   if (!isOnline()) {
-    enqueuePendingScan(req);
+    if (!tryEnqueue(req)) return storageFailure();
     return {
       ok: false,
       status: "retry_pending",
@@ -242,7 +264,7 @@ export async function submitWithOfflineRetry(
   try {
     result = await submitCentralScan(req);
   } catch (err: unknown) {
-    enqueuePendingScan(req);
+    if (!tryEnqueue(req)) return storageFailure();
     recordTransientFailure(req.idempotencyKey, errorMessage(err), req.session.user.id);
     return {
       ok: false,
@@ -263,12 +285,12 @@ export async function submitWithOfflineRetry(
   }
 
   if (isPermanentSubmitFailure(result.failureReason)) {
-    enqueuePendingScan(req);
+    if (!tryEnqueue(req)) return storageFailure();
     markPermanentFailure(req.idempotencyKey, result, req.session.user.id);
     return result;
   }
 
-  enqueuePendingScan(req);
+  if (!tryEnqueue(req)) return storageFailure();
   recordTransientFailure(req.idempotencyKey, result.message, req.session.user.id);
   return {
     ...result,
