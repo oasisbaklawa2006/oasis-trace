@@ -103,6 +103,41 @@ describe("scanSubmitQueue", () => {
     expect(pending[0].scanHistoryId).toBe("hist-1");
   });
 
+  it("does not acknowledge an offline scan when durable queue storage fails", async () => {
+    vi.mocked(isOnline).mockReturnValue(false);
+    const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("Quota exceeded", "QuotaExceededError");
+    });
+    try {
+      const result = await submitWithOfflineRetry({ idempotencyKey: dispatchKey, payload: dispatchPayload, session });
+      expect(result).toMatchObject({ ok: false, status: "failed", failureReason: "queue_storage_unavailable" });
+      expect(result.queued).toBeUndefined();
+      expect(submitMock).not.toHaveBeenCalled();
+      expect(getPendingScans()).toHaveLength(0);
+    } finally { write.mockRestore(); }
+  });
+
+  it("does not overwrite unreadable existing queue storage", async () => {
+    localStorage.setItem("ols_scan_submit_queue", "{unreadable");
+    vi.mocked(isOnline).mockReturnValue(false);
+    const result = await submitWithOfflineRetry({ idempotencyKey: dispatchKey, payload: dispatchPayload, session });
+    expect(result).toMatchObject({ ok: false, status: "failed", failureReason: "queue_storage_unavailable" });
+    expect(result.queued).toBeUndefined();
+    expect(localStorage.getItem("ols_scan_submit_queue")).toBe("{unreadable");
+  });
+
+  it("does not promise online retry when a transport exception is followed by storage failure", async () => {
+    submitMock.mockRejectedValueOnce(new Error("Network disconnected"));
+    const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("Storage blocked", "SecurityError");
+    });
+    try {
+      const result = await submitWithOfflineRetry({ idempotencyKey: dispatchKey, payload: dispatchPayload, session });
+      expect(result).toMatchObject({ ok: false, status: "failed", failureReason: "queue_storage_unavailable" });
+      expect(result.queued).toBeUndefined();
+    } finally { write.mockRestore(); }
+  });
+
   it("returns missing Supabase preview without persisting a retry", async () => {
     const preview = {
       ok: false,
