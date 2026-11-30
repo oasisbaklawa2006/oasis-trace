@@ -145,8 +145,16 @@ function storageFailure(): CentralSubmitResult {
 }
 
 export function removePendingScan(idempotencyKey: string, ownerUserId = currentOwnerId()): void {
-  const queue = loadQueue().filter(e => e.idempotencyKey !== idempotencyKey || e.ownerUserId !== ownerUserId);
-  saveQueue(queue);
+  if (!ownerUserId) return;
+  try {
+    // A confirmed Core receipt is authoritative even when local cleanup fails.
+    // Never turn an unreadable queue into an empty queue on a destructive path.
+    const queue = loadQueue(true);
+    const remaining = queue.filter(e => e.idempotencyKey !== idempotencyKey || e.ownerUserId !== ownerUserId);
+    if (remaining.length !== queue.length) saveQueue(remaining);
+  } catch {
+    // Preserve the original storage; a later retry can safely replay the receipt.
+  }
 }
 
 export function getPendingScans(): PendingScanEnvelope[] {

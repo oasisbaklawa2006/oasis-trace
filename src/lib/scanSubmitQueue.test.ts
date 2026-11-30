@@ -126,6 +126,41 @@ describe("scanSubmitQueue", () => {
     expect(localStorage.getItem("ols_scan_submit_queue")).toBe("{unreadable");
   });
 
+  it.each([
+    { ok: true, status: "submitted" as const, message: "Submitted" },
+    { ok: false, duplicate: true, status: "submitted" as const, message: "Already recorded" },
+  ])("preserves unreadable queue and confirmed online receipt ($message)", async (receipt) => {
+    localStorage.setItem("ols_scan_submit_queue", "{unreadable");
+    submitMock.mockResolvedValueOnce(receipt);
+    const result = await submitWithOfflineRetry({ idempotencyKey: dispatchKey, payload: dispatchPayload, session });
+    expect(result).toEqual(receipt);
+    expect(localStorage.getItem("ols_scan_submit_queue")).toBe("{unreadable");
+  });
+
+  it("preserves queue storage when access is denied during confirmed cleanup", async () => {
+    enqueuePendingScan({ idempotencyKey: dispatchKey, payload: dispatchPayload, session });
+    const stored = localStorage.getItem("ols_scan_submit_queue");
+    const receipt = { ok: true, status: "submitted", message: "Submitted" };
+    submitMock.mockResolvedValueOnce(receipt);
+    const read = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new DOMException("Storage blocked", "SecurityError");
+    });
+    try {
+      expect(await submitWithOfflineRetry({ idempotencyKey: dispatchKey, payload: dispatchPayload, session })).toEqual(receipt);
+    } finally { read.mockRestore(); }
+    expect(localStorage.getItem("ols_scan_submit_queue")).toBe(stored);
+  });
+
+  it("preserves unreadable storage created during an in-flight background submission", async () => {
+    enqueuePendingScan({ idempotencyKey: dispatchKey, payload: dispatchPayload, session });
+    submitMock.mockImplementationOnce(async () => {
+      localStorage.setItem("ols_scan_submit_queue", "{unreadable");
+      return { ok: true, status: "submitted", message: "Submitted" };
+    });
+    expect(await flushScanSubmitQueue(session)).toMatchObject({ ok: 1, failed: 0 });
+    expect(localStorage.getItem("ols_scan_submit_queue")).toBe("{unreadable");
+  });
+
   it("does not promise online retry when a transport exception is followed by storage failure", async () => {
     submitMock.mockRejectedValueOnce(new Error("Network disconnected"));
     const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
