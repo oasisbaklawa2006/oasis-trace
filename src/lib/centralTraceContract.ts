@@ -385,4 +385,5 @@ export const PERMANENT_SUBMIT_FAILURE_REASONS = new Set([
   "invalid_request",
   "invalid_contract",
   "submit_disabled",
+  "reconciliation_required",
 ]);

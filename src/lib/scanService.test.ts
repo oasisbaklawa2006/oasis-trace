@@ -6,6 +6,9 @@ import {
 } from "./scanService";
 import { scanIdempotencyKey } from "./scanContract";
 
+const live = vi.hoisted(() => ({ configured: false }));
+vi.mock("@/lib/supabase", () => ({ get supabaseConfigured() { return live.configured; } }));
+
 const CENTRAL_ORDER_1 = "550e8400-e29b-41d4-a716-446655440001";
 const CENTRAL_ORDER_2 = "550e8400-e29b-41d4-a716-446655440002";
 
@@ -51,6 +54,7 @@ vi.mock("@/lib/data", () => ({
 }));
 
 function resetScanHistoryMocks() {
+  live.configured = false;
   mockState.scanHistory = [];
   mockState.gateScans = [];
   insertedScanHistoryIds.clear();
@@ -265,5 +269,21 @@ describe("atomic scan idempotency", () => {
     await expect(processDispatchGateCtnSoScan("CTN-SO-2026-0001", orders)).rejects.toThrow(
       "network timeout",
     );
+  });
+});
+
+
+describe("Core-owned live history", () => {
+  it("keeps repeated local matches pending without browser history or Gate writes", async () => {
+    resetScanHistoryMocks(); live.configured = true;
+    try {
+      const a = await processDispatchGateCtnSoScan("CTN-SO-2026-0001", orders);
+      const b = await processDispatchGateCtnSoScan("CTN-SO-2026-0001", orders);
+      expect(a).toMatchObject({ ok: true, readyForCentral: true, recorded: false });
+      expect(b.scanHistoryId).toBe(a.scanHistoryId);
+      expect(b.readyForCentral).toBe(true);
+      expect(mockState.scanHistory).toHaveLength(0);
+      expect(mockState.gateScans).toHaveLength(0);
+    } finally { live.configured = false; }
   });
 });
