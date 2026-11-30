@@ -4,13 +4,14 @@
  * CENTRAL_SCAN_SIGNING_SECRET
  */
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
+import { canSubmitCentralScan } from "./authorization.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-const SUBMIT_ROLES = ["admin", "dispatch", "security"];
+
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -52,11 +53,7 @@ Deno.serve(async (req) => {
       return json({ ok: false, error: "unauthenticated", message: "Invalid session" }, 401);
     }
 
-    const roles: string[] =
-      userData.user.app_metadata?.ols_roles ??
-      userData.user.user_metadata?.ols_roles ??
-      [];
-    if (!roles.some(r => SUBMIT_ROLES.includes(r))) {
+    if (!canSubmitCentralScan(userData.user)) {
       return json({
         ok: false,
         error: "forbidden",
