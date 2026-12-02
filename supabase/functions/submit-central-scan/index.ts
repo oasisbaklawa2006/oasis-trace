@@ -53,9 +53,7 @@ Deno.serve(async (req) => {
     }
 
     const roles: string[] =
-      userData.user.app_metadata?.ols_roles ??
-      userData.user.user_metadata?.ols_roles ??
-      [];
+      Array.isArray(userData.user.app_metadata?.ols_roles) ? userData.user.app_metadata.ols_roles : [];
     if (!roles.some(r => SUBMIT_ROLES.includes(r))) {
       return json({
         ok: false,
