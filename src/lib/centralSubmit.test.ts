@@ -143,6 +143,12 @@ describe("submitCentralScan", () => {
     expect(r).toMatchObject({ ok: false, status: "failed", failureReason: "idempotency_conflict" });
   });
 
+  it("never accepts a non-duplicate HTTP 409 even with success-shaped receipt fields", async () => {
+    backend.configured = true;
+    backend.invoke.mockResolvedValue({ data: null, error: { message: "Conflict", context: new Response(JSON.stringify(receipt), { status: 409 }) } });
+    expect(await submitCentralScan(request)).toMatchObject({ ok: false, status: "failed" });
+  });
+
   it("accepts an explicit duplicate only with a committed receipt", async () => {
     backend.configured = true;
     backend.invoke.mockResolvedValue({ data: { ...receipt, ok: false, duplicate: true }, error: null });
