@@ -34,7 +34,7 @@ export interface CentralSubmitResult {
 /** A legacy synthetic or missing reference is never evidence of a committed scan. */
 function isReceiptReference(value: unknown): value is string {
   return typeof value === "string" && value.trim().length > 0 &&
-    !/^(?:MOCK-CENTRAL-|DRY-RUN-|CENTRAL-\d+$)/i.test(value.trim());
+    !/^(?:MOCK-CENTRAL-|DRY-RUN-|CENTRAL-)/i.test(value.trim());
 }
 
 async function patchScanHistoryMetadata(
@@ -77,9 +77,11 @@ async function submitViaEdgeFunction(req: CentralSubmitRequest): Promise<Central
 
   // Supabase exposes HTTP 409 as an invocation error. Only an explicit
   // duplicate receipt may settle it; every other response remains a failure.
-  if (error && error.context instanceof Response && error.context.status === 409) {
-    const body = await error.context.clone().json().catch(() => null);
-    if (body && body.duplicate === true) {
+  const conflictContext: unknown = error?.context;
+  const conflictResponse = conflictContext instanceof Response && conflictContext.status === 409;
+  if (conflictResponse) {
+    const body = await conflictContext.clone().json().catch(() => null);
+    if (body && typeof body === "object") {
       data = body;
       error = null;
     }
@@ -105,9 +107,27 @@ async function submitViaEdgeFunction(req: CentralSubmitRequest): Promise<Central
     submitted_at?: string;
     failure_reason?: string;
     dry_run?: boolean;
+    error?: string;
+    receipt_verified?: boolean;
   } | null;
 
-  if (!result || result.dry_run === true ||
+  if (!result || result.dry_run === true) {
+    return { ok: false, status: "failed", message: "No authoritative Central receipt received", failureReason: "unconfirmed_receipt" };
+  }
+
+  if ((conflictResponse && result.duplicate !== true) ||
+      (result.ok !== true && result.duplicate !== true)) {
+    const failureReason = result.error || result.failure_reason || result.message || "Submit failed";
+    if (req.scanHistoryId) {
+      await patchScanHistoryMetadata(req.scanHistoryId, {
+        central_sync_status: "failed",
+        central_failure_reason: failureReason,
+      });
+    }
+    return { ok: false, status: "failed", message: failureReason, failureReason };
+  }
+
+  if (result.receipt_verified !== true ||
       ((result.ok === true || result.duplicate === true) &&
         (result.status !== "submitted" || !isReceiptReference(result.central_reference) ||
          typeof result.submitted_at !== "string" || !Number.isFinite(Date.parse(result.submitted_at))))) {
@@ -122,22 +142,6 @@ async function submitViaEdgeFunction(req: CentralSubmitRequest): Promise<Central
       message: getScanUserMessage("scan_already_recorded"),
       centralReference: result.central_reference,
       submittedAt: result.submitted_at,
-    };
-  }
-
-  if (result.ok !== true) {
-    const failureReason = result.failure_reason || result.message || "Submit failed";
-    if (req.scanHistoryId) {
-      await patchScanHistoryMetadata(req.scanHistoryId, {
-        central_sync_status: "failed",
-        central_failure_reason: failureReason,
-      });
-    }
-    return {
-      ok: false,
-      status: "failed",
-      message: failureReason,
-      failureReason,
     };
   }
 
