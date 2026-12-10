@@ -95,7 +95,7 @@ describe("submitCentralScan", () => {
 
   const key = "barcode_app|dispatch_gate|CTN-SO-2026-0001|550e8400-e29b-41d4-a716-446655440001";
   const request = { idempotencyKey: key, payload: dispatchPayload, session, scanHistoryId: "hist-1" };
-  const receipt = { ok: true, status: "submitted", central_reference: "550e8400-e29b-41d4-a716-446655440099", submitted_at: "2026-11-29T00:00:00Z" };
+  const receipt = { ok: true, status: "submitted", receipt_verified: true, central_reference: "550e8400-e29b-41d4-a716-446655440099", submitted_at: "2026-11-29T00:00:00Z" };
 
   it("keeps demonstration mode preview-only even on retry", async () => {
     const first = await submitCentralScan(request);
@@ -118,20 +118,29 @@ describe("submitCentralScan", () => {
 
   it.each([
     null,
+    { ...receipt, receipt_verified: false },
     { ...receipt, dry_run: true },
     { ...receipt, central_reference: "DRY-RUN-123" },
     { ...receipt, central_reference: "MOCK-CENTRAL-123" },
     { ...receipt, central_reference: "CENTRAL-123" },
+    { ...receipt, central_reference: "CENTRAL-not-a-reference" },
     { ...receipt, central_reference: undefined },
     { ...receipt, submitted_at: undefined },
     { ...receipt, status: "retry_pending" },
-    { duplicate: true, status: "submitted" },
+    { duplicate: true, status: "submitted", receipt_verified: true },
   ])("rejects an unconfirmed or synthetic receipt: %j", async data => {
     backend.configured = true;
     backend.invoke.mockResolvedValue({ data, error: null });
     const r = await submitCentralScan(request);
     expect(r).toMatchObject({ ok: false, status: "failed", failureReason: "unconfirmed_receipt" });
     expect(r.duplicate).toBeUndefined();
+  });
+
+  it("surfaces immutable idempotency conflicts as permanent failures", async () => {
+    backend.configured = true;
+    backend.invoke.mockResolvedValue({ data: null, error: { message: "Conflict", context: new Response(JSON.stringify({ ok: false, error: "idempotency_conflict" }), { status: 409 }) } });
+    const r = await submitCentralScan(request);
+    expect(r).toMatchObject({ ok: false, status: "failed", failureReason: "idempotency_conflict" });
   });
 
   it("accepts an explicit duplicate only with a committed receipt", async () => {
