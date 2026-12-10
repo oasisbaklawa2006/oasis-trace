@@ -77,9 +77,10 @@ async function submitViaEdgeFunction(req: CentralSubmitRequest): Promise<Central
 
   // Supabase exposes HTTP 409 as an invocation error. Only an explicit
   // duplicate receipt may settle it; every other response remains a failure.
-  const conflictResponse = error?.context instanceof Response && error.context.status === 409;
+  const conflictContext: unknown = error?.context;
+  const conflictResponse = conflictContext instanceof Response && conflictContext.status === 409;
   if (conflictResponse) {
-    const body = await error.context.clone().json().catch(() => null);
+    const body = await conflictContext.clone().json().catch(() => null);
     if (body && typeof body === "object") {
       data = body;
       error = null;
