@@ -77,7 +77,8 @@ async function submitViaEdgeFunction(req: CentralSubmitRequest): Promise<Central
 
   // Supabase exposes HTTP 409 as an invocation error. Only an explicit
   // duplicate receipt may settle it; every other response remains a failure.
-  if (error && error.context instanceof Response && error.context.status === 409) {
+  const conflictResponse = error?.context instanceof Response && error.context.status === 409;
+  if (conflictResponse) {
     const body = await error.context.clone().json().catch(() => null);
     if (body && typeof body === "object") {
       data = body;
@@ -113,7 +114,8 @@ async function submitViaEdgeFunction(req: CentralSubmitRequest): Promise<Central
     return { ok: false, status: "failed", message: "No authoritative Central receipt received", failureReason: "unconfirmed_receipt" };
   }
 
-  if (result.ok !== true && result.duplicate !== true) {
+  if ((conflictResponse && result.duplicate !== true) ||
+      (result.ok !== true && result.duplicate !== true)) {
     const failureReason = result.error || result.failure_reason || result.message || "Submit failed";
     if (req.scanHistoryId) {
       await patchScanHistoryMetadata(req.scanHistoryId, {
