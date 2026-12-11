@@ -177,7 +177,7 @@ function markPermanentFailure(
   result: CentralSubmitResult,
 ): PendingScanEnvelope | undefined {
   const queue = loadQueue();
-  const idx = queue.findIndex(e => e.ownerUserId === ownerUserId && e.idempotencyKey.trim() === idempotencyKey.trim());
+  const idx = queue.findIndex(e => !e.permanentFailure && e.ownerUserId === ownerUserId && e.idempotencyKey.trim() === idempotencyKey.trim());
   if (idx < 0) return undefined;
   const updated: PendingScanEnvelope = {
     ...queue[idx],
@@ -192,7 +192,7 @@ function markPermanentFailure(
 
 function recordTransientFailure(idempotencyKey: string, ownerUserId: string, message: string): void {
   const queue = loadQueue();
-  const idx = queue.findIndex(e => e.ownerUserId === ownerUserId && e.idempotencyKey.trim() === idempotencyKey.trim());
+  const idx = queue.findIndex(e => !e.permanentFailure && e.ownerUserId === ownerUserId && e.idempotencyKey.trim() === idempotencyKey.trim());
   if (idx < 0) return;
   const item = queue[idx];
   const attempts = item.attempts + 1;

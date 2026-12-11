@@ -217,6 +217,24 @@ describe("scanSubmitQueue", () => {
       : { ownerUserId: "u2", attempts: 1, lastError: expect.any(String) });
   });
 
+  it.each(["permanent", "transient", "exception"])("updates the active alias rather than the same-owner failed alias: %s", async (kind) => {
+    const archived = { idempotencyKey: ` ${dispatchKey} `, payload: dispatchPayload,
+      ownerUserId: "u2", enqueuedAt: 1, attempts: 10, nextRetryAt: 1,
+      permanentFailure: true, failureReason: "archived" };
+    const active = { idempotencyKey: dispatchKey, payload: dispatchPayload,
+      ownerUserId: "u2", enqueuedAt: 2, attempts: 0, nextRetryAt: 2 };
+    localStorage.setItem("ols_scan_submit_queue", JSON.stringify([archived, active]));
+    if (kind === "exception") submitMock.mockRejectedValueOnce(new Error("network"));
+    else submitMock.mockResolvedValueOnce({ ok: false, status: "failed",
+      message: "failure", failureReason: kind === "permanent" ? "idempotency_conflict" : "network_error" });
+    await flushScanSubmitQueue(otherSession);
+    const pending = getPendingScans();
+    expect(pending[0]).toEqual(archived);
+    expect(pending[1]).toMatchObject(kind === "permanent"
+      ? { ownerUserId: "u2", permanentFailure: true, failureReason: "idempotency_conflict" }
+      : { ownerUserId: "u2", attempts: 1, lastError: expect.any(String) });
+  });
+
   it("reload recovery restores queue from localStorage", () => {
     enqueuePendingScan({
       idempotencyKey: "k-reload",

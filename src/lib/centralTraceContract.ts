@@ -384,5 +384,6 @@ export const PERMANENT_SUBMIT_FAILURE_REASONS = new Set([
   "not_verified",
   "invalid_request",
   "invalid_contract",
+  "idempotency_conflict",
   "submit_disabled",
 ]);
