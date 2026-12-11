@@ -262,11 +262,11 @@ export function validateCentralScanPayload(
     };
   }
 
-  if (!payload.barcode_value.trim()) {
+  if (!payload.barcode_value.trim() || payload.barcode_value.includes("|")) {
     return {
       ok: false,
       code: "malformed_barcode",
-      message: "barcode_value must not be empty",
+      message: "barcode_value must be nonempty and must not contain the reserved key separator",
     };
   }
 
