@@ -159,7 +159,7 @@ export function scanIdempotencyKey(
   orderId?: string,
 ): string {
   const parts = [SOURCE_APP, scanType, barcodeValue.trim().toUpperCase()];
-  if (orderId) parts.push(orderId);
+  if (orderId) parts.push(orderId.trim().toLowerCase());
   return parts.join("|");
 }
 
@@ -174,7 +174,7 @@ export function buildDispatchGateScanPayload(opts: {
   const verification = verifyCartonBarcodeMatch(opts.barcode_value, opts.expected_barcode);
   return {
     source_app: SOURCE_APP,
-    order_id: opts.order_id,
+    order_id: opts.order_id.trim().toLowerCase(),
     order_number: opts.order_number.trim().toUpperCase(),
     scan_type: "dispatch_gate",
     verification_type: "gate_check",
@@ -198,7 +198,7 @@ export function buildCartonIdentityScanPayload(opts: {
   const verification = verifyCartonBarcodeMatch(opts.barcode_value, expected);
   return {
     source_app: SOURCE_APP,
-    order_id: opts.order_id,
+    order_id: opts.order_id?.trim().toLowerCase(),
     order_number: opts.order_number?.trim().toUpperCase(),
     scan_type: "carton",
     verification_type: "identity_match",

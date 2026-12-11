@@ -349,7 +349,7 @@ export interface CentralOrderRef {
 export function resolveCentralOrderId(order: CentralOrderRef): string | null {
   const ref = order.external_ref?.trim();
   if (!ref || !CENTRAL_ORDER_ID_RE.test(ref)) return null;
-  return ref;
+  return ref.toLowerCase();
 }
 
 /** Stamp v1.0 contract version on a producer payload before Central handoff. */
