@@ -4,7 +4,7 @@
 import { supabase, supabaseConfigured } from "@/lib/supabase";
 import { requireSubmitRole } from "@/lib/roles";
 import type { Session } from "@supabase/supabase-js";
-import type { CentralScanSyncStatus } from "@/lib/centralScanStatus";
+import { isReceiptReference, type CentralScanSyncStatus } from "@/lib/centralScanStatus";
 import { listTable, updateRow } from "@/lib/data";
 import { getScanUserMessage } from "@/lib/scanContract";
 import { validateCentralSubmitEnvelope } from "@/lib/centralTraceContract";
@@ -29,12 +29,10 @@ export interface CentralSubmitResult {
   centralReference?: string;
   submittedAt?: string;
   failureReason?: string;
-}
-
-/** A legacy synthetic or missing reference is never evidence of a committed scan. */
-function isReceiptReference(value: unknown): value is string {
-  return typeof value === "string" && value.trim().length > 0 &&
-    !/^(?:MOCK-CENTRAL-|DRY-RUN-|CENTRAL-\d+$)/i.test(value.trim());
+  /** Correlates the invocation; not evidence of an independent Central read. */
+  idempotencyKey?: string;
+  /** A service receipt alone cannot establish independent Central readback. */
+  readbackStatus?: "unverified";
 }
 
 async function patchScanHistoryMetadata(
@@ -77,23 +75,32 @@ async function submitViaEdgeFunction(req: CentralSubmitRequest): Promise<Central
 
   // Supabase exposes HTTP 409 as an invocation error. Only an explicit
   // duplicate receipt may settle it; every other response remains a failure.
-  if (error && error.context instanceof Response && error.context.status === 409) {
+  let httpFailureReason: string | undefined;
+  if (error && error.context instanceof Response) {
+    const httpStatus = error.context.status;
     const body = await error.context.clone().json().catch(() => null);
-    if (body && body.duplicate === true) {
+    if (httpStatus === 409 && body?.duplicate === true) {
       data = body;
       error = null;
+    } else if (httpStatus === 401) {
+      httpFailureReason = "unauthenticated";
+    } else if (httpStatus === 403) {
+      httpFailureReason = "forbidden";
+    } else if (httpStatus === 400) {
+      httpFailureReason = body?.error === "not_verified" ? "not_verified" : "invalid_request";
     }
   }
 
   if (error) {
     const msg = error.message || "Edge function error";
+    const failureReason = httpFailureReason ?? msg;
     if (req.scanHistoryId) {
       await patchScanHistoryMetadata(req.scanHistoryId, {
         central_sync_status: "failed",
-        central_failure_reason: msg,
+        central_failure_reason: failureReason,
       });
     }
-    return { ok: false, status: "failed", message: msg, failureReason: msg };
+    return { ok: false, status: "failed", message: msg, failureReason };
   }
 
   const result = data as {
@@ -105,16 +112,36 @@ async function submitViaEdgeFunction(req: CentralSubmitRequest): Promise<Central
     submitted_at?: string;
     failure_reason?: string;
     dry_run?: boolean;
+    idempotency_key?: string;
+    error?: string;
   } | null;
 
   if (!result || result.dry_run === true ||
+      (result.idempotency_key !== undefined && result.idempotency_key !== req.idempotencyKey) ||
       ((result.ok === true || result.duplicate === true) &&
         (result.status !== "submitted" || !isReceiptReference(result.central_reference) ||
          typeof result.submitted_at !== "string" || !Number.isFinite(Date.parse(result.submitted_at))))) {
-    return { ok: false, status: "failed", message: "No authoritative Central receipt received", failureReason: "unconfirmed_receipt" };
+    if (req.scanHistoryId) {
+      await patchScanHistoryMetadata(req.scanHistoryId, {
+        central_sync_status: "failed",
+        central_failure_reason: "unconfirmed_receipt",
+        central_readback_status: "unverified",
+      });
+    }
+    return { ok: false, status: "failed", message: "No authoritative Central receipt received", failureReason: "unconfirmed_receipt", readbackStatus: "unverified" };
   }
 
   if (result.duplicate === true) {
+    if (req.scanHistoryId) {
+      await patchScanHistoryMetadata(req.scanHistoryId, {
+        central_sync_status: "submitted",
+        central_reference: result.central_reference,
+        central_submitted_at: result.submitted_at,
+        central_failure_reason: null,
+        central_idempotency_key: req.idempotencyKey,
+        central_readback_status: "unverified",
+      });
+    }
     return {
       ok: false,
       duplicate: true,
@@ -122,11 +149,13 @@ async function submitViaEdgeFunction(req: CentralSubmitRequest): Promise<Central
       message: getScanUserMessage("scan_already_recorded"),
       centralReference: result.central_reference,
       submittedAt: result.submitted_at,
+      idempotencyKey: req.idempotencyKey,
+      readbackStatus: "unverified",
     };
   }
 
   if (result.ok !== true) {
-    const failureReason = result.failure_reason || result.message || "Submit failed";
+    const failureReason = result.failure_reason || result.error || result.message || "Submit failed";
     if (req.scanHistoryId) {
       await patchScanHistoryMetadata(req.scanHistoryId, {
         central_sync_status: "failed",
@@ -147,6 +176,8 @@ async function submitViaEdgeFunction(req: CentralSubmitRequest): Promise<Central
       central_reference: result.central_reference,
       central_submitted_at: result.submitted_at,
       central_failure_reason: null,
+      central_idempotency_key: req.idempotencyKey,
+      central_readback_status: "unverified",
     });
   }
 
@@ -156,6 +187,8 @@ async function submitViaEdgeFunction(req: CentralSubmitRequest): Promise<Central
     message: "Submitted to Central",
     centralReference: result.central_reference,
     submittedAt: result.submitted_at,
+    idempotencyKey: req.idempotencyKey,
+    readbackStatus: "unverified",
   };
 }
 
