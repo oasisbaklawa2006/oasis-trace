@@ -191,11 +191,18 @@ function markPermanentFailure(
   return updated;
 }
 
-function recordTransientFailure(idempotencyKey: string, ownerUserId: string, message: string): void {
+function recordTransientFailure(idempotencyKey: string, ownerUserId: string, message: string, readbackDeferred = false): void {
   const queue = loadQueue();
   const idx = queue.findIndex(e => !e.permanentFailure && e.ownerUserId === ownerUserId && normalizeScanIdempotencyKey(e.idempotencyKey) === normalizeScanIdempotencyKey(idempotencyKey));
   if (idx < 0) return;
   const item = queue[idx];
+  // A deployment prerequisite is not a failed transport attempt. Poll at a bounded
+  // interval, retaining the original retry budget and operator-scoped envelope.
+  if (readbackDeferred) {
+    queue[idx] = { ...item, lastError: message, nextRetryAt: Date.now() + MAX_BACKOFF_MS };
+    saveQueue(queue);
+    return;
+  }
   const attempts = item.attempts + 1;
   queue[idx] = {
     ...item,
@@ -310,7 +317,7 @@ export async function submitWithOfflineRetry(
   }
 
   enqueuePendingScan(req);
-  recordTransientFailure(req.idempotencyKey, ownerUserId, result.message);
+  recordTransientFailure(req.idempotencyKey, ownerUserId, result.message, result.readbackDeferred === true);
   return {
     ...result,
     status: "retry_pending",
@@ -368,7 +375,7 @@ export async function flushScanSubmitQueue(
 
       if (hasServiceReceipt(result, item.idempotencyKey)) {
         removePendingScan(item.idempotencyKey, item.ownerUserId);
-        emitScanSubmitResolution(item.idempotencyKey, result);
+        emitScanSubmitResolution(req.idempotencyKey, result);
         ok++;
         continue;
       }
@@ -376,12 +383,12 @@ export async function flushScanSubmitQueue(
       result = unconfirmedResult(result);
       if (isPermanentSubmitFailure(result.failureReason)) {
         markPermanentFailure(item.idempotencyKey, session.user.id, result);
-        emitScanSubmitResolution(item.idempotencyKey, result);
+        emitScanSubmitResolution(req.idempotencyKey, result);
         permanent++;
         continue;
       }
 
-      recordTransientFailure(item.idempotencyKey, session.user.id, result.message);
+      recordTransientFailure(item.idempotencyKey, session.user.id, result.message, result.readbackDeferred === true);
       failed++;
       break;
     }

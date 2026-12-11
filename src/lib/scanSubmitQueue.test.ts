@@ -165,6 +165,10 @@ describe("scanSubmitQueue", () => {
     { ...serviceReceipt(dispatchKey), idempotencyKey: dispatchKeyB },
     { ...serviceReceipt(dispatchKey), submittedAt: undefined },
     { ...serviceReceipt(dispatchKey), readbackStatus: "unverified" },
+    { ...serviceReceipt(dispatchKey), centralReference: "fake-123" },
+    { ...serviceReceipt(dispatchKey), centralReference: "synthetic-123" },
+    { ...serviceReceipt(dispatchKey), centralReference: "CS-valid " },
+    { ...serviceReceipt(dispatchKey), centralReference: "X".repeat(256) },
   ])("retains a pending scan when receipt is unconfirmed: %j", async (response) => {
     enqueuePendingScan({ idempotencyKey: dispatchKey, payload: dispatchPayload, session });
     submitMock.mockResolvedValueOnce(response);
@@ -247,6 +251,66 @@ describe("scanSubmitQueue", () => {
     expect(result.ok).toBe(1);
     expect(submitMock).toHaveBeenCalledWith(expect.objectContaining({ idempotencyKey: dispatchKey, session: otherSession }));
     expect(getPendingScans()).toEqual([foreign]);
+  });
+
+  it.each(["success", "permanent"])("emits canonical settlement keys for legacy aliases: %s", async (kind) => {
+    const legacy = { idempotencyKey: `  ${dispatchKey.replace(CENTRAL_ORDER_ID, CENTRAL_ORDER_ID.toUpperCase())}  `,
+      payload: dispatchPayload, ownerUserId: "u1", enqueuedAt: 1, attempts: 0, nextRetryAt: 1 };
+    localStorage.setItem("ols_scan_submit_queue", JSON.stringify([legacy]));
+    const resolved = vi.fn();
+    const unsubscribe = subscribeScanSubmitResolution(resolved);
+    try {
+      const response = kind === "success" ? serviceReceipt(dispatchKey) :
+        { ok: false, status: "failed", message: "Conflict", failureReason: "idempotency_conflict" };
+      submitMock.mockResolvedValueOnce(response);
+      await flushScanSubmitQueue(session);
+      expect(resolved).toHaveBeenCalledTimes(1);
+      expect(resolved).toHaveBeenCalledWith(dispatchKey, response);
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  it("defers rollout-blocked receipts in both queue paths without exhausting retries", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
+      const deferred = { ok: false, status: "retry_pending", message: "Readback rollout unavailable",
+        failureReason: "unconfirmed_readback", readbackStatus: "unverified", readbackDeferred: true };
+      submitMock.mockResolvedValue(deferred);
+      const req = { idempotencyKey: dispatchKey, payload: dispatchPayload, session };
+      expect(await submitWithOfflineRetry(req)).toMatchObject({ queued: true, readbackDeferred: true });
+      expect(getPendingScans()[0]).toMatchObject({ attempts: 0, nextRetryAt: Date.now() + 60_000 });
+      for (let i = 0; i < 12; i++) {
+        vi.setSystemTime(Date.now() + 60_000);
+        await flushScanSubmitQueue(session);
+        expect(getPendingScans()[0]).toMatchObject({ attempts: 0, nextRetryAt: Date.now() + 60_000 });
+        expect(getPermanentFailures()).toHaveLength(0);
+      }
+      expect(submitMock).toHaveBeenCalledTimes(13);
+      vi.setSystemTime(Date.now() + 60_000);
+      submitMock.mockResolvedValueOnce(serviceReceipt(dispatchKey));
+      expect(await flushScanSubmitQueue(session)).toMatchObject({ ok: 1 });
+      expect(getPendingScans()).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("still exhausts the retry budget for genuine transport errors", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
+      submitMock.mockResolvedValue({ ok: false, status: "failed", message: "Timeout", failureReason: "network_error" });
+      await submitWithOfflineRetry({ idempotencyKey: dispatchKey, payload: dispatchPayload, session });
+      for (let i = 1; i < 10; i++) {
+        vi.setSystemTime(Date.now() + 60_000);
+        await flushScanSubmitQueue(session);
+      }
+      expect(getPermanentFailures()[0]).toMatchObject({ attempts: 10, failureReason: "max_attempts_exceeded" });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("reload recovery restores queue from localStorage", () => {

@@ -33,6 +33,8 @@ export interface CentralSubmitResult {
   idempotencyKey?: string;
   /** A service receipt alone cannot establish independent Central readback. */
   readbackStatus?: "unverified" | "confirmed";
+  /** Rollout prerequisite not met; defer replay without consuming transport retries. */
+  readbackDeferred?: true;
 }
 
 async function patchScanHistoryMetadata(
@@ -150,7 +152,7 @@ async function submitViaEdgeFunction(req: CentralSubmitRequest): Promise<Central
       }
       return { ok: false, status: "retry_pending", message: "Governed Central readback is not available",
         failureReason: "unconfirmed_readback", idempotencyKey: req.idempotencyKey,
-        readbackStatus: "unverified" };
+        readbackStatus: "unverified", readbackDeferred: true };
     }
     const { data: readback, error: readbackError } = await supabase.functions.invoke("submit-central-scan", {
       body: { action: "readback", idempotency_key: req.idempotencyKey },

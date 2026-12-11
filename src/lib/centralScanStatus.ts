@@ -21,8 +21,9 @@ export function statusLabel(status: CentralScanSyncStatus | undefined): string {
   }
 }
 
-/** Reject synthetic references consistently with the Core ledger receipt constraint. */
+/** Match the Core WA-18 candidate proof.ts canonical receipt predicate. */
 export function isReceiptReference(value: unknown): value is string {
-  return typeof value === "string" && value.trim().length > 0 &&
-    !/^(?:MOCK-CENTRAL-|dry[\s_-]*run|CENTRAL-\d+$)/i.test(value.trim());
+  return typeof value === "string" && value.length > 0 && value.length <= 510 &&
+    Array.from(value).length <= 255 && value === value.trim() &&
+    !/^(?:dry[\s_-]*run|(?:mock|fake|synthetic|test[\s_-]*receipt|preview|central-\d+)(?:[\s_-]|$))/i.test(value);
 }

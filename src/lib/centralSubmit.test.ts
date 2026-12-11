@@ -155,6 +155,18 @@ describe("submitCentralScan", () => {
     { ...receipt, idempotency_key: "another-scan" },
     { ...receipt, central_reference: "MOCK-CENTRAL-123" },
     { ...receipt, central_reference: "CENTRAL-123" },
+    { ...receipt, central_reference: "central-123-extra" },
+    { ...receipt, central_reference: "fake-123" },
+    { ...receipt, central_reference: "synthetic-123" },
+    { ...receipt, central_reference: "mock-123" },
+    { ...receipt, central_reference: "preview-123" },
+    { ...receipt, central_reference: "test_receipt-123" },
+    { ...receipt, central_reference: " CS-valid" },
+    { ...receipt, central_reference: "CS-valid\u00a0" },
+    { ...receipt, central_reference: "X".repeat(256) },
+    { ...receipt, central_reference: "😀".repeat(256) },
+    { ...receipt, central_reference: "" },
+    { ...receipt, idempotency_key: undefined },
     { ...receipt, central_reference: undefined },
     { ...receipt, submitted_at: undefined },
     { ...receipt, status: "retry_pending" },
@@ -201,7 +213,7 @@ describe("submitCentralScan", () => {
     backend.invoke.mockResolvedValueOnce({ data: scenario === "legacy"
       ? { ...receipt, readback_state: undefined } : receipt, error: null });
     expect(await submitCentralScan(request)).toMatchObject({
-      ok: false, status: "retry_pending", failureReason: "unconfirmed_readback", readbackStatus: "unverified",
+      ok: false, status: "retry_pending", failureReason: "unconfirmed_readback", readbackStatus: "unverified", readbackDeferred: true,
     });
     expect(backend.invoke).toHaveBeenCalledTimes(1);
   });
@@ -212,6 +224,7 @@ describe("submitCentralScan", () => {
       .mockResolvedValueOnce({ data: { ...receipt, readback_state: "unverified" }, error: null });
     const r = await submitCentralScan(request);
     expect(r).toMatchObject({ ok: false, failureReason: "unconfirmed_readback", readbackStatus: "unverified" });
+    expect(r.readbackDeferred).toBeUndefined();
     expect(updateRow).not.toHaveBeenCalledWith("ols_scan_history", "hist-1", {
       metadata: expect.objectContaining({ central_sync_status: "submitted" }),
     });
