@@ -82,6 +82,8 @@ async function submitViaEdgeFunction(req: CentralSubmitRequest): Promise<Central
     if (httpStatus === 409 && body?.duplicate === true) {
       data = body;
       error = null;
+    } else if (httpStatus === 409) {
+      httpFailureReason = "idempotency_conflict";
     } else if (httpStatus === 401) {
       httpFailureReason = "unauthenticated";
     } else if (httpStatus === 403) {
@@ -117,7 +119,7 @@ async function submitViaEdgeFunction(req: CentralSubmitRequest): Promise<Central
   } | null;
 
   if (!result || result.dry_run === true ||
-      (result.idempotency_key !== undefined && result.idempotency_key !== req.idempotencyKey) ||
+      ((result.ok === true || result.duplicate === true) && result.idempotency_key !== req.idempotencyKey) ||
       ((result.ok === true || result.duplicate === true) &&
         (result.status !== "submitted" || !isReceiptReference(result.central_reference) ||
          typeof result.submitted_at !== "string" || !Number.isFinite(Date.parse(result.submitted_at))))) {
@@ -125,7 +127,7 @@ async function submitViaEdgeFunction(req: CentralSubmitRequest): Promise<Central
       await patchScanHistoryMetadata(req.scanHistoryId, {
         central_sync_status: "failed",
         central_failure_reason: "unconfirmed_receipt",
-        central_readback_status: "confirmed",
+        central_readback_status: "unverified",
       });
     }
     return { ok: false, status: "failed", message: "No authoritative Central receipt received", failureReason: "unconfirmed_receipt", readbackStatus: "unverified" };
