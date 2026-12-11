@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { submitCentralScan, retryCentralScan } from "./centralSubmit";
 import type { Session } from "@supabase/supabase-js";
+import { listTable, updateRow } from "@/lib/data";
 
 const backend = vi.hoisted(() => ({ configured: false, invoke: vi.fn() }));
 vi.mock("@/lib/supabase", () => ({
@@ -35,6 +36,8 @@ describe("submitCentralScan", () => {
     localStorage.clear();
     backend.configured = false;
     backend.invoke.mockReset();
+    vi.mocked(listTable).mockClear();
+    vi.mocked(updateRow).mockClear();
     vi.stubEnv("VITE_CENTRAL_SCAN_SUBMIT_ENABLED", "true");
   });
 
@@ -120,6 +123,9 @@ describe("submitCentralScan", () => {
     null,
     { ...receipt, dry_run: true },
     { ...receipt, central_reference: "DRY-RUN-123" },
+    { ...receipt, central_reference: "\u00a0dry run 123" },
+    { ...receipt, central_reference: "DRY_run-123" },
+    { ...receipt, idempotency_key: "another-scan" },
     { ...receipt, central_reference: "MOCK-CENTRAL-123" },
     { ...receipt, central_reference: "CENTRAL-123" },
     { ...receipt, central_reference: undefined },
@@ -145,6 +151,33 @@ describe("submitCentralScan", () => {
     backend.invoke.mockResolvedValue({ data: null, error: { message: "Conflict", context: new Response(JSON.stringify({ ...receipt, ok: false, duplicate: true }), { status: 409 }) } });
     expect(await submitCentralScan(request)).toMatchObject({ ok: false, duplicate: true, status: "submitted" });
   });
+
+  it("reconciles a duplicate service receipt to the scan history without claiming independent readback", async () => {
+    backend.configured = true;
+    vi.mocked(listTable).mockResolvedValueOnce([{ id: "hist-1", metadata: { retained: true } }]);
+    backend.invoke.mockResolvedValue({ data: { ...receipt, ok: false, duplicate: true, idempotency_key: key }, error: null });
+    expect(await submitCentralScan(request)).toMatchObject({ duplicate: true, idempotencyKey: key, readbackStatus: "unverified" });
+    expect(updateRow).toHaveBeenCalledWith("ols_scan_history", "hist-1", {
+      metadata: expect.objectContaining({
+        retained: true,
+        central_reference: receipt.central_reference,
+        central_idempotency_key: key,
+        central_readback_status: "unverified",
+        central_failure_reason: null,
+      }),
+    });
+  });
+
+  it.each([[401, "unauthenticated"], [403, "forbidden"], [400, "invalid_request"]] as const)(
+    "classifies HTTP %s as an authority or contract failure", async (status, failureReason) => {
+      backend.configured = true;
+      backend.invoke.mockResolvedValue({ data: null, error: {
+        message: "Edge function returned a non-2xx status",
+        context: new Response("{}", { status }),
+      } });
+      expect(await submitCentralScan(request)).toMatchObject({ ok: false, status: "failed", failureReason });
+    },
+  );
 
   it("never converts a failed response into a submitted status", async () => {
     backend.configured = true;
