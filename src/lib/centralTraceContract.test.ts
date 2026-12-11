@@ -85,6 +85,13 @@ describe("validateCentralScanPayload — malformed / missing identity", () => {
     if (r.ok === false) expect(r.code).toBe("missing_identity");
   });
 
+  it("rejects carton barcodes that collide with the optional order-id separator", () => {
+    const payload = buildCartonIdentityScanPayload({ barcode_value: `BOX|${ORDER_ID}` });
+    const result = validateCentralScanPayload(payload);
+    expect(result.ok).toBe(false);
+    if (result.ok === false) expect(result.code).toBe("malformed_barcode");
+  });
+
   it("rejects empty barcode_value", () => {
     const payload = buildDispatchGateScanPayload({
       order_id: ORDER_ID,
