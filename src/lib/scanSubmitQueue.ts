@@ -207,12 +207,12 @@ function shouldAttemptNow(item: PendingScanEnvelope, now: number): boolean {
   return now >= item.nextRetryAt;
 }
 
-/** Only a concrete service receipt settles a queue envelope, not a bare success flag. */
+/** Only a correlated service receipt AND independent Central readback can drain the queue. */
 function hasServiceReceipt(result: CentralSubmitResult, key: string): boolean {
   return (result.ok === true || result.duplicate === true) && result.status === "submitted" &&
     isReceiptReference(result.centralReference) &&
     typeof result.submittedAt === "string" && Number.isFinite(Date.parse(result.submittedAt)) &&
-    result.idempotencyKey === key.trim();
+    result.idempotencyKey === key.trim() && result.readbackStatus === "confirmed";
 }
 
 function unconfirmedResult(result: CentralSubmitResult): CentralSubmitResult {
@@ -220,7 +220,7 @@ function unconfirmedResult(result: CentralSubmitResult): CentralSubmitResult {
   return {
     ok: false,
     status: "failed",
-    message: "No correlated Central service receipt received",
+    message: "No correlated independently confirmed Central readback received",
     failureReason: "unconfirmed_receipt",
     readbackStatus: "unverified",
   };
