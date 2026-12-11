@@ -6,7 +6,7 @@ import { requireSubmitRole } from "@/lib/roles";
 import type { Session } from "@supabase/supabase-js";
 import { isReceiptReference, type CentralScanSyncStatus } from "@/lib/centralScanStatus";
 import { listTable, updateRow } from "@/lib/data";
-import { getScanUserMessage } from "@/lib/scanContract";
+import { getScanUserMessage, normalizeScanIdempotencyKey } from "@/lib/scanContract";
 import { validateCentralSubmitEnvelope } from "@/lib/centralTraceContract";
 import { errorMessage } from "@/lib/utils";
 
@@ -264,10 +264,8 @@ export async function submitCentralScan(req: CentralSubmitRequest): Promise<Cent
     };
   }
 
-  const idempotencyKey = req.idempotencyKey.trim();
-  const normalizedReq: CentralSubmitRequest = { ...req, idempotencyKey };
-
-  const contract = validateCentralSubmitEnvelope(idempotencyKey, normalizedReq.payload);
+  const idempotencyKey = normalizeScanIdempotencyKey(req.idempotencyKey);
+  const contract = validateCentralSubmitEnvelope(idempotencyKey, req.payload);
   if (contract.ok === false) {
     return {
       ok: false,
@@ -277,6 +275,7 @@ export async function submitCentralScan(req: CentralSubmitRequest): Promise<Cent
     };
   }
 
+  const normalizedReq: CentralSubmitRequest = { ...req, idempotencyKey, payload: { ...contract.payload } };
   if (normalizedReq.payload.verification_status !== "verified") {
     return {
       ok: false,

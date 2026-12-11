@@ -110,6 +110,23 @@ describe("submitCentralScan", () => {
     );
   }
 
+  it.each(["lower", "upper"])("uses the same canonical order UUID in submit and readback: %s", async (variant) => {
+    backend.configured = true;
+    const orderId = variant === "upper" ? `  ${dispatchPayload.order_id.toUpperCase()}  ` : dispatchPayload.order_id;
+    const legacyKey = key.replace(dispatchPayload.order_id, orderId);
+    mockSubmitWithReadback(receipt);
+    expect(await submitCentralScan({ ...request, idempotencyKey: legacyKey,
+      payload: { ...dispatchPayload, order_id: orderId } })).toMatchObject({
+      ok: true, status: "submitted", idempotencyKey: key, readbackStatus: "confirmed",
+    });
+    expect(backend.invoke).toHaveBeenNthCalledWith(1, "submit-central-scan", {
+      body: { idempotency_key: key, payload: dispatchPayload, scan_history_id: "hist-1" },
+    });
+    expect(backend.invoke).toHaveBeenNthCalledWith(2, "submit-central-scan", {
+      body: { action: "readback", idempotency_key: key },
+    });
+  });
+
   it("keeps demonstration mode preview-only even on retry", async () => {
     const first = await submitCentralScan(request);
     expect(first).toMatchObject({ ok: false, status: "preview_only" });
@@ -207,7 +224,7 @@ describe("submitCentralScan", () => {
     expect(await submitCentralScan(request)).toMatchObject({ ok: false, failureReason: "unconfirmed_readback" });
   });
 
-  it.each([[401, "unauthenticated"], [403, "forbidden"], [400, "invalid_request"]] as const)(
+  it.each([[401, "unauthenticated"], [403, "forbidden"], [400, "invalid_request"], [409, "idempotency_conflict"]] as const)(
     "classifies HTTP %s as an authority or contract failure", async (status, failureReason) => {
       backend.configured = true;
       backend.invoke.mockResolvedValue({ data: null, error: {

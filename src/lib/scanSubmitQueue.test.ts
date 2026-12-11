@@ -201,7 +201,7 @@ describe("scanSubmitQueue", () => {
   });
 
   it.each(["permanent", "transient", "exception"])("scopes legacy collision failure to replay owner: %s", async (kind) => {
-    const foreign = { idempotencyKey: ` ${dispatchKey} `, payload: dispatchPayload,
+    const foreign = { idempotencyKey: ` ${dispatchKey.replace(CENTRAL_ORDER_ID, CENTRAL_ORDER_ID.toUpperCase())} `, payload: dispatchPayload,
       ownerUserId: "u1", enqueuedAt: 1, attempts: 3, nextRetryAt: 1 };
     const own = { idempotencyKey: dispatchKey, payload: dispatchPayload,
       ownerUserId: "u2", enqueuedAt: 2, attempts: 0, nextRetryAt: 2 };
@@ -218,7 +218,7 @@ describe("scanSubmitQueue", () => {
   });
 
   it.each(["permanent", "transient", "exception"])("updates the active alias rather than the same-owner failed alias: %s", async (kind) => {
-    const archived = { idempotencyKey: ` ${dispatchKey} `, payload: dispatchPayload,
+    const archived = { idempotencyKey: ` ${dispatchKey.replace(CENTRAL_ORDER_ID, CENTRAL_ORDER_ID.toUpperCase())} `, payload: dispatchPayload,
       ownerUserId: "u2", enqueuedAt: 1, attempts: 10, nextRetryAt: 1,
       permanentFailure: true, failureReason: "archived" };
     const active = { idempotencyKey: dispatchKey, payload: dispatchPayload,
@@ -233,6 +233,20 @@ describe("scanSubmitQueue", () => {
     expect(pending[1]).toMatchObject(kind === "permanent"
       ? { ownerUserId: "u2", permanentFailure: true, failureReason: "idempotency_conflict" }
       : { ownerUserId: "u2", attempts: 1, lastError: expect.any(String) });
+  });
+
+  it("drains only the replay owner after a canonical receipt for a legacy uppercase order UUID", async () => {
+    const foreign = { idempotencyKey: dispatchKey, payload: dispatchPayload,
+      ownerUserId: "u1", enqueuedAt: 1, attempts: 0, nextRetryAt: 1 };
+    const own = { idempotencyKey: dispatchKey.replace(CENTRAL_ORDER_ID, CENTRAL_ORDER_ID.toUpperCase()),
+      payload: { ...dispatchPayload, order_id: CENTRAL_ORDER_ID.toUpperCase() },
+      ownerUserId: "u2", enqueuedAt: 2, attempts: 0, nextRetryAt: 2 };
+    localStorage.setItem("ols_scan_submit_queue", JSON.stringify([foreign, own]));
+    submitMock.mockResolvedValueOnce(serviceReceipt(dispatchKey));
+    const result = await flushScanSubmitQueue(otherSession);
+    expect(result.ok).toBe(1);
+    expect(submitMock).toHaveBeenCalledWith(expect.objectContaining({ idempotencyKey: dispatchKey, session: otherSession }));
+    expect(getPendingScans()).toEqual([foreign]);
   });
 
   it("reload recovery restores queue from localStorage", () => {

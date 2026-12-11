@@ -152,6 +152,21 @@ export function verifyCartonBarcodeMatch(scanned: string, expected: string): Bar
   };
 }
 
+/** Canonicalize only the order UUID segment of a legacy scan key.
+ * Preserve the other identity segments and reject mismatches during validation.
+ */
+export function normalizeScanIdempotencyKey(key: string): string {
+  const trimmed = key.trim();
+  const parts = trimmed.split("|");
+  if (parts.length === 4 && parts[0] === SOURCE_APP &&
+      (parts[1] === "dispatch_gate" || parts[1] === "carton") &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(parts[3].trim())) {
+    parts[3] = parts[3].trim().toLowerCase();
+    return parts.join("|");
+  }
+  return trimmed;
+}
+
 /** Stable idempotency key for Central scan deduplication. */
 export function scanIdempotencyKey(
   scanType: ScanType,
