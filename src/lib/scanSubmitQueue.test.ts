@@ -187,6 +187,19 @@ describe("scanSubmitQueue", () => {
     expect(getPendingScans()[0]).toMatchObject({ idempotencyKey: dispatchKey, ownerUserId: "u1" });
   });
 
+  it("preserves all cross-operator entries when legacy padded keys collide", () => {
+    const legacy = [
+      { idempotencyKey: ` ${dispatchKey} `, payload: dispatchPayload,
+        ownerUserId: "u1", enqueuedAt: 1, attempts: 10, nextRetryAt: 1, permanentFailure: true },
+      { idempotencyKey: dispatchKey, payload: dispatchPayload,
+        ownerUserId: "u2", enqueuedAt: 2, attempts: 0, nextRetryAt: 2 },
+    ];
+    localStorage.setItem("ols_scan_submit_queue", JSON.stringify(legacy));
+    expect(() => enqueuePendingScan({ idempotencyKey: dispatchKey, payload: dispatchPayload, session }))
+      .toThrow("Scan queue ownership conflict");
+    expect(getPendingScans()).toEqual(legacy);
+  });
+
   it("reload recovery restores queue from localStorage", () => {
     enqueuePendingScan({
       idempotencyKey: "k-reload",
