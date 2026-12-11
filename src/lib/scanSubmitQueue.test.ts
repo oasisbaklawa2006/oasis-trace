@@ -53,7 +53,7 @@ function serviceReceipt(key: string, duplicate = false) {
     centralReference: "550e8400-e29b-41d4-a716-446655440098",
     submittedAt: "2026-11-29T00:00:00Z",
     idempotencyKey: key,
-    readbackStatus: "unverified",
+    readbackStatus: "confirmed",
   };
 }
 
@@ -164,6 +164,7 @@ describe("scanSubmitQueue", () => {
     { ...serviceReceipt(dispatchKey, true), centralReference: undefined },
     { ...serviceReceipt(dispatchKey), idempotencyKey: dispatchKeyB },
     { ...serviceReceipt(dispatchKey), submittedAt: undefined },
+    { ...serviceReceipt(dispatchKey), readbackStatus: "unverified" },
   ])("retains a pending scan when receipt is unconfirmed: %j", async (response) => {
     enqueuePendingScan({ idempotencyKey: dispatchKey, payload: dispatchPayload, session });
     submitMock.mockResolvedValueOnce(response);
