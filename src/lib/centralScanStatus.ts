@@ -20,3 +20,9 @@ export function statusLabel(status: CentralScanSyncStatus | undefined): string {
     default: return "Unknown";
   }
 }
+
+/** Reject synthetic references consistently with the Core ledger receipt constraint. */
+export function isReceiptReference(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length > 0 &&
+    !/^(?:MOCK-CENTRAL-|dry[\s_-]*run|CENTRAL-\d+$)/i.test(value.trim());
+}
