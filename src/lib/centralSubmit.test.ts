@@ -39,6 +39,7 @@ describe("submitCentralScan", () => {
     vi.mocked(listTable).mockClear();
     vi.mocked(updateRow).mockClear();
     vi.stubEnv("VITE_CENTRAL_SCAN_SUBMIT_ENABLED", "true");
+    vi.stubEnv("VITE_CENTRAL_SCAN_READBACK_ENABLED", "true");
   });
 
   afterEach(() => {
@@ -98,7 +99,7 @@ describe("submitCentralScan", () => {
 
   const key = "barcode_app|dispatch_gate|CTN-SO-2026-0001|550e8400-e29b-41d4-a716-446655440001";
   const request = { idempotencyKey: key, payload: dispatchPayload, session, scanHistoryId: "hist-1" };
-  const receipt = { ok: true, status: "submitted", idempotency_key: key, central_reference: "550e8400-e29b-41d4-a716-446655440099", submitted_at: "2026-11-29T00:00:00Z" };
+  const receipt = { ok: true, status: "submitted", readback_state: "confirmed", idempotency_key: key, central_reference: "550e8400-e29b-41d4-a716-446655440099", submitted_at: "2026-11-29T00:00:00Z" };
 
   const confirmed = { ...receipt, readback_state: "confirmed" };
   function mockSubmitWithReadback(submitData: unknown, submitError: unknown = null) {
@@ -175,6 +176,17 @@ describe("submitCentralScan", () => {
         central_failure_reason: null,
       }),
     });
+  });
+
+  it.each(["disabled", "legacy"])("keeps the receipt queued without probing an uncertified endpoint: %s", async (scenario) => {
+    backend.configured = true;
+    if (scenario === "disabled") vi.stubEnv("VITE_CENTRAL_SCAN_READBACK_ENABLED", "false");
+    backend.invoke.mockResolvedValueOnce({ data: scenario === "legacy"
+      ? { ...receipt, readback_state: undefined } : receipt, error: null });
+    expect(await submitCentralScan(request)).toMatchObject({
+      ok: false, status: "retry_pending", failureReason: "unconfirmed_readback", readbackStatus: "unverified",
+    });
+    expect(backend.invoke).toHaveBeenCalledTimes(1);
   });
 
   it("does not acknowledge a valid-looking service receipt without independently confirmed readback", async () => {
