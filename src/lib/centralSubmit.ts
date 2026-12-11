@@ -115,6 +115,7 @@ async function submitViaEdgeFunction(req: CentralSubmitRequest): Promise<Central
     failure_reason?: string;
     dry_run?: boolean;
     idempotency_key?: string;
+    readback_state?: string;
     error?: string;
   } | null;
 
@@ -136,6 +137,21 @@ async function submitViaEdgeFunction(req: CentralSubmitRequest): Promise<Central
   // A submission response is not reconciliation proof. Perform a separate
   // authenticated owner-scoped Central readback through Core before acknowledging.
   if (result.ok === true || result.duplicate === true) {
+    // The candidate Core #690 contract is not yet deployed. Legacy receipts
+    // do not authorize the new readback operation, even if submit is enabled.
+    if (import.meta.env.VITE_CENTRAL_SCAN_READBACK_ENABLED !== "true" ||
+        result.readback_state !== "confirmed") {
+      if (req.scanHistoryId) {
+        await patchScanHistoryMetadata(req.scanHistoryId, {
+          central_sync_status: "retry_pending",
+          central_failure_reason: "unconfirmed_readback",
+          central_readback_status: "unverified",
+        });
+      }
+      return { ok: false, status: "retry_pending", message: "Governed Central readback is not available",
+        failureReason: "unconfirmed_readback", idempotencyKey: req.idempotencyKey,
+        readbackStatus: "unverified" };
+    }
     const { data: readback, error: readbackError } = await supabase.functions.invoke("submit-central-scan", {
       body: { action: "readback", idempotency_key: req.idempotencyKey },
     });
