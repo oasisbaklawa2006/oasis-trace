@@ -44,6 +44,19 @@ const otherSession = {
 
 const submitMock = vi.fn();
 
+function serviceReceipt(key: string, duplicate = false) {
+  return {
+    ok: !duplicate,
+    duplicate,
+    status: "submitted",
+    message: "Service receipt",
+    centralReference: "550e8400-e29b-41d4-a716-446655440098",
+    submittedAt: "2026-11-29T00:00:00Z",
+    idempotencyKey: key,
+    readbackStatus: "unverified",
+  };
+}
+
 vi.mock("@/lib/data", () => ({
   isOnline: vi.fn(() => true),
   subscribeOnline: vi.fn(() => () => {}),
@@ -125,12 +138,7 @@ describe("scanSubmitQueue", () => {
       session,
     });
 
-    submitMock.mockResolvedValueOnce({
-      ok: true,
-      status: "submitted",
-      message: "Submitted to Central",
-      centralReference: "CENTRAL-1",
-    });
+    submitMock.mockResolvedValueOnce(serviceReceipt("k-reconnect"));
 
     const result = await flushScanSubmitQueue(session);
     expect(result.ok).toBe(1);
@@ -145,16 +153,37 @@ describe("scanSubmitQueue", () => {
       session,
     });
 
-    submitMock.mockResolvedValueOnce({
-      ok: false,
-      duplicate: true,
-      status: "submitted",
-      message: "Scan already recorded",
-    });
+    submitMock.mockResolvedValueOnce(serviceReceipt("k-dup", true));
 
     const result = await flushScanSubmitQueue(session);
     expect(result.ok).toBe(1);
     expect(getPendingScans()).toHaveLength(0);
+  });
+
+  it.each([
+    { ...serviceReceipt(dispatchKey, true), centralReference: undefined },
+    { ...serviceReceipt(dispatchKey), idempotencyKey: dispatchKeyB },
+    { ...serviceReceipt(dispatchKey), submittedAt: undefined },
+  ])("retains a pending scan when receipt is unconfirmed: %j", async (response) => {
+    enqueuePendingScan({ idempotencyKey: dispatchKey, payload: dispatchPayload, session });
+    submitMock.mockResolvedValueOnce(response);
+    const result = await flushScanSubmitQueue(session);
+    expect(result.ok).toBe(0);
+    expect(result.failed).toBe(1);
+    expect(getPendingScans()).toHaveLength(1);
+    expect(getPendingScans()[0].attempts).toBe(1);
+  });
+
+  it("normalizes padded keys and prevents a second operator replacing the queued envelope", async () => {
+    vi.mocked(isOnline).mockReturnValue(false);
+    await submitWithOfflineRetry({ idempotencyKey: `  ${dispatchKey}  `, payload: dispatchPayload, session });
+    await submitWithOfflineRetry({ idempotencyKey: dispatchKey, payload: dispatchPayload, session });
+    vi.mocked(isOnline).mockReturnValue(true);
+    const other = await submitWithOfflineRetry({ idempotencyKey: dispatchKey, payload: dispatchPayload, session: otherSession });
+    expect(other.failureReason).toBe("forbidden");
+    expect(submitMock).not.toHaveBeenCalled();
+    expect(getPendingScans()).toHaveLength(1);
+    expect(getPendingScans()[0]).toMatchObject({ idempotencyKey: dispatchKey, ownerUserId: "u1" });
   });
 
   it("reload recovery restores queue from localStorage", () => {
@@ -246,8 +275,8 @@ describe("scanSubmitQueue", () => {
     });
 
     submitMock
-      .mockResolvedValueOnce({ ok: true, status: "submitted", message: "ok-a" })
-      .mockResolvedValueOnce({ ok: true, status: "submitted", message: "ok-b" });
+      .mockResolvedValueOnce(serviceReceipt("k-a"))
+      .mockResolvedValueOnce(serviceReceipt("k-b"));
 
     const result = await flushScanSubmitQueue(session);
     expect(result.ok).toBe(2);
@@ -278,11 +307,7 @@ describe("scanSubmitQueue", () => {
 
     vi.advanceTimersByTime(5_000);
 
-    submitMock.mockResolvedValueOnce({
-      ok: true,
-      status: "submitted",
-      message: "Submitted",
-    });
+    submitMock.mockResolvedValueOnce(serviceReceipt(dispatchKey));
 
     const flush = await flushScanSubmitQueue(session);
     expect(flush.ok).toBe(1);
@@ -394,12 +419,7 @@ describe("scanSubmitQueue", () => {
       session,
     });
 
-    submitMock.mockResolvedValueOnce({
-      ok: true,
-      status: "submitted",
-      message: "Submitted to Central",
-      centralReference: "CENTRAL-BG-1",
-    });
+    submitMock.mockResolvedValueOnce(serviceReceipt("k-bg"));
 
     await flushScanSubmitQueue(session);
 
