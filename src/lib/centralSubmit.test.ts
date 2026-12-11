@@ -98,7 +98,16 @@ describe("submitCentralScan", () => {
 
   const key = "barcode_app|dispatch_gate|CTN-SO-2026-0001|550e8400-e29b-41d4-a716-446655440001";
   const request = { idempotencyKey: key, payload: dispatchPayload, session, scanHistoryId: "hist-1" };
-  const receipt = { ok: true, status: "submitted", central_reference: "550e8400-e29b-41d4-a716-446655440099", submitted_at: "2026-11-29T00:00:00Z" };
+  const receipt = { ok: true, status: "submitted", idempotency_key: key, central_reference: "550e8400-e29b-41d4-a716-446655440099", submitted_at: "2026-11-29T00:00:00Z" };
+
+  const confirmed = { ...receipt, readback_state: "confirmed" };
+  function mockSubmitWithReadback(submitData: unknown, submitError: unknown = null) {
+    backend.invoke.mockImplementation(async (_name: string, options: { body: { action?: string } }) =>
+      options.body.action === "readback"
+        ? { data: confirmed, error: null }
+        : { data: submitData, error: submitError },
+    );
+  }
 
   it("keeps demonstration mode preview-only even on retry", async () => {
     const first = await submitCentralScan(request);
@@ -113,7 +122,7 @@ describe("submitCentralScan", () => {
   it("ignores historical mock submissions when retrying with a configured backend", async () => {
     localStorage.setItem("ols_central_scan_submissions_mock", JSON.stringify({ [key]: { status: "submitted" } }));
     backend.configured = true;
-    backend.invoke.mockResolvedValue({ data: receipt, error: null });
+    mockSubmitWithReadback(receipt);
     const r = await submitCentralScan({ ...request, idempotencyKey: `  ${key}  ` });
     expect(r).toMatchObject({ ok: true, status: "submitted", centralReference: receipt.central_reference });
     expect(backend.invoke).toHaveBeenCalledWith("submit-central-scan", expect.objectContaining({ body: expect.objectContaining({ idempotency_key: key }) }));
@@ -142,30 +151,48 @@ describe("submitCentralScan", () => {
 
   it("accepts an explicit duplicate only with a committed receipt", async () => {
     backend.configured = true;
-    backend.invoke.mockResolvedValue({ data: { ...receipt, ok: false, duplicate: true }, error: null });
+    mockSubmitWithReadback({ ...receipt, ok: false, duplicate: true });
     expect(await submitCentralScan(request)).toMatchObject({ ok: false, duplicate: true, status: "submitted", centralReference: receipt.central_reference });
   });
 
   it("accepts a verified duplicate from an HTTP 409 only with an explicit receipt", async () => {
     backend.configured = true;
-    backend.invoke.mockResolvedValue({ data: null, error: { message: "Conflict", context: new Response(JSON.stringify({ ...receipt, ok: false, duplicate: true }), { status: 409 }) } });
+    mockSubmitWithReadback(null, { message: "Conflict", context: new Response(JSON.stringify({ ...receipt, ok: false, duplicate: true }), { status: 409 }) });
     expect(await submitCentralScan(request)).toMatchObject({ ok: false, duplicate: true, status: "submitted" });
   });
 
-  it("reconciles a duplicate service receipt to the scan history without claiming independent readback", async () => {
+  it("reconciles a duplicate only after independent owner-scoped readback", async () => {
     backend.configured = true;
     vi.mocked(listTable).mockResolvedValueOnce([{ id: "hist-1", metadata: { retained: true } }]);
-    backend.invoke.mockResolvedValue({ data: { ...receipt, ok: false, duplicate: true, idempotency_key: key }, error: null });
-    expect(await submitCentralScan(request)).toMatchObject({ duplicate: true, idempotencyKey: key, readbackStatus: "unverified" });
+    mockSubmitWithReadback({ ...receipt, ok: false, duplicate: true });
+    expect(await submitCentralScan(request)).toMatchObject({ duplicate: true, idempotencyKey: key, readbackStatus: "confirmed" });
     expect(updateRow).toHaveBeenCalledWith("ols_scan_history", "hist-1", {
       metadata: expect.objectContaining({
         retained: true,
         central_reference: receipt.central_reference,
         central_idempotency_key: key,
-        central_readback_status: "unverified",
+        central_readback_status: "confirmed",
         central_failure_reason: null,
       }),
     });
+  });
+
+  it("does not acknowledge a valid-looking service receipt without independently confirmed readback", async () => {
+    backend.configured = true;
+    backend.invoke.mockResolvedValueOnce({ data: receipt, error: null })
+      .mockResolvedValueOnce({ data: { ...receipt, readback_state: "unverified" }, error: null });
+    const r = await submitCentralScan(request);
+    expect(r).toMatchObject({ ok: false, failureReason: "unconfirmed_readback", readbackStatus: "unverified" });
+    expect(updateRow).not.toHaveBeenCalledWith("ols_scan_history", "hist-1", {
+      metadata: expect.objectContaining({ central_sync_status: "submitted" }),
+    });
+  });
+
+  it("rejects mismatched readback correlation despite an initially valid submission receipt", async () => {
+    backend.configured = true;
+    backend.invoke.mockResolvedValueOnce({ data: receipt, error: null })
+      .mockResolvedValueOnce({ data: { ...confirmed, central_reference: "CS-other" }, error: null });
+    expect(await submitCentralScan(request)).toMatchObject({ ok: false, failureReason: "unconfirmed_readback" });
   });
 
   it.each([[401, "unauthenticated"], [403, "forbidden"], [400, "invalid_request"]] as const)(
@@ -188,9 +215,10 @@ describe("submitCentralScan", () => {
   it("keeps transport errors retryable with the same key", async () => {
     backend.configured = true;
     backend.invoke.mockResolvedValueOnce({ data: null, error: { message: "network timeout" } })
-      .mockResolvedValueOnce({ data: receipt, error: null });
+      .mockResolvedValueOnce({ data: receipt, error: null })
+      .mockResolvedValueOnce({ data: confirmed, error: null });
     expect(await submitCentralScan(request)).toMatchObject({ ok: false, status: "failed" });
     expect(await retryCentralScan(request)).toMatchObject({ ok: true, status: "submitted" });
-    expect(backend.invoke.mock.calls.map(call => call[1].body.idempotency_key)).toEqual([key, key]);
+    expect(backend.invoke.mock.calls.map(call => call[1].body.idempotency_key)).toEqual([key, key, key]);
   });
 });
