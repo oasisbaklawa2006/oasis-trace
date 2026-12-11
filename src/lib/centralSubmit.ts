@@ -32,7 +32,7 @@ export interface CentralSubmitResult {
   /** Correlates the invocation; not evidence of an independent Central read. */
   idempotencyKey?: string;
   /** A service receipt alone cannot establish independent Central readback. */
-  readbackStatus?: "unverified";
+  readbackStatus?: "unverified" | "confirmed";
 }
 
 async function patchScanHistoryMetadata(
@@ -125,10 +125,40 @@ async function submitViaEdgeFunction(req: CentralSubmitRequest): Promise<Central
       await patchScanHistoryMetadata(req.scanHistoryId, {
         central_sync_status: "failed",
         central_failure_reason: "unconfirmed_receipt",
-        central_readback_status: "unverified",
+        central_readback_status: "confirmed",
       });
     }
     return { ok: false, status: "failed", message: "No authoritative Central receipt received", failureReason: "unconfirmed_receipt", readbackStatus: "unverified" };
+  }
+
+  // A submission response is not reconciliation proof. Perform a separate
+  // authenticated owner-scoped Central readback through Core before acknowledging.
+  if (result.ok === true || result.duplicate === true) {
+    const { data: readback, error: readbackError } = await supabase.functions.invoke("submit-central-scan", {
+      body: { action: "readback", idempotency_key: req.idempotencyKey },
+    });
+    const proof = readback as {
+      ok?: boolean; status?: string; readback_state?: string;
+      idempotency_key?: string; central_reference?: string; submitted_at?: string;
+      dry_run?: boolean;
+    } | null;
+    if (readbackError || !proof || proof.ok !== true || proof.status !== "submitted" ||
+        proof.readback_state !== "confirmed" || proof.dry_run === true ||
+        proof.idempotency_key !== req.idempotencyKey ||
+        proof.central_reference !== result.central_reference ||
+        proof.submitted_at !== result.submitted_at ||
+        !isReceiptReference(proof.central_reference)) {
+      if (req.scanHistoryId) {
+        await patchScanHistoryMetadata(req.scanHistoryId, {
+          central_sync_status: "retry_pending",
+          central_failure_reason: "unconfirmed_readback",
+          central_readback_status: "unverified",
+        });
+      }
+      return { ok: false, status: "failed", message: "Central readback is not independently confirmed",
+        failureReason: "unconfirmed_readback", idempotencyKey: req.idempotencyKey,
+        readbackStatus: "unverified" };
+    }
   }
 
   if (result.duplicate === true) {
@@ -139,7 +169,7 @@ async function submitViaEdgeFunction(req: CentralSubmitRequest): Promise<Central
         central_submitted_at: result.submitted_at,
         central_failure_reason: null,
         central_idempotency_key: req.idempotencyKey,
-        central_readback_status: "unverified",
+        central_readback_status: "confirmed",
       });
     }
     return {
@@ -150,7 +180,7 @@ async function submitViaEdgeFunction(req: CentralSubmitRequest): Promise<Central
       centralReference: result.central_reference,
       submittedAt: result.submitted_at,
       idempotencyKey: req.idempotencyKey,
-      readbackStatus: "unverified",
+      readbackStatus: "confirmed",
     };
   }
 
@@ -177,7 +207,7 @@ async function submitViaEdgeFunction(req: CentralSubmitRequest): Promise<Central
       central_submitted_at: result.submitted_at,
       central_failure_reason: null,
       central_idempotency_key: req.idempotencyKey,
-      central_readback_status: "unverified",
+      central_readback_status: "confirmed",
     });
   }
 
@@ -188,7 +218,7 @@ async function submitViaEdgeFunction(req: CentralSubmitRequest): Promise<Central
     centralReference: result.central_reference,
     submittedAt: result.submitted_at,
     idempotencyKey: req.idempotencyKey,
-    readbackStatus: "unverified",
+    readbackStatus: "confirmed",
   };
 }
 
