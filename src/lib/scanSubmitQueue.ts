@@ -247,6 +247,7 @@ export async function submitWithOfflineRetry(
     };
   }
 
+  const ownerUserId = req.session.user.id;
   req = { ...req, idempotencyKey: req.idempotencyKey.trim() };
   const contract = validateCentralSubmitEnvelope(req.idempotencyKey, req.payload);
   if (contract.ok === false) {
@@ -258,7 +259,6 @@ export async function submitWithOfflineRetry(
     };
   }
 
-  const ownerUserId = req.session.user.id;
   const conflict = loadQueue().some(e => e.idempotencyKey.trim() === req.idempotencyKey && e.ownerUserId !== ownerUserId);
   if (conflict) {
     return {
@@ -295,7 +295,7 @@ export async function submitWithOfflineRetry(
   }
 
   if (hasServiceReceipt(result, req.idempotencyKey)) {
-    removePendingScan(req.idempotencyKey, req.session?.user?.id);
+    removePendingScan(req.idempotencyKey, ownerUserId);
     return result;
   }
 
