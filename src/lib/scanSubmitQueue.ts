@@ -100,10 +100,14 @@ function upsertEnvelope(req: CentralSubmitRequest): PendingScanEnvelope {
 
   const queue = loadQueue();
   const key = req.idempotencyKey.trim();
-  const existing = queue.find(e => e.idempotencyKey.trim() === key);
-  if (existing && existing.ownerUserId !== ownerUserId) {
+  const matches = queue.filter(e => e.idempotencyKey.trim() === key);
+  // Old localStorage snapshots may contain several padded variants of one key.
+  // Reject the entire enqueue if ANY matching entry belongs to another operator.
+  // Otherwise filtering duplicates below could silently delete their scan.
+  if (matches.some(e => e.ownerUserId !== ownerUserId)) {
     throw new Error("Scan queue ownership conflict");
   }
+  const existing = matches.find(e => !e.permanentFailure);
   if (existing && !existing.permanentFailure) {
     return existing;
   }
