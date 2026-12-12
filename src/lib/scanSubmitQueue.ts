@@ -401,13 +401,17 @@ export async function flushScanSubmitQueue(
 
       if (hasServiceReceipt(result, item.idempotencyKey)) {
         ok++;
+        let cleanupFailed = false;
         try { removePendingScan(item.idempotencyKey, item.ownerUserId); }
         catch (err) {
           if (!(err instanceof QueueStorageError)) throw err;
           failed++;
-          break;
+          cleanupFailed = true;
         }
+        // Confirmed remote evidence must reach the active owner even when
+        // local storage cannot be cleaned. Do not replay further entries.
         if (ownerStillActive()) emitScanSubmitResolution(req.idempotencyKey, result);
+        if (cleanupFailed) break;
         continue;
       }
 

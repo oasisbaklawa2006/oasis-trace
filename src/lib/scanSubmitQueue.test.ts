@@ -623,13 +623,20 @@ describe("preserved WA-18 queue durability", () => {
   });
 
   it("preserves unreadable storage created while an independently confirmed receipt is in flight", async () => {
+    registerScanQueueSessionProvider(() => session);
     enqueuePendingScan(request);
-    submitMock.mockImplementationOnce(async () => {
-      localStorage.setItem(storageKey, "{unreadable");
-      return serviceReceipt(dispatchKey);
-    });
-    expect(await flushScanSubmitQueue(session)).toMatchObject({ ok: 1, failed: 1 });
-    expect(localStorage.getItem(storageKey)).toBe("{unreadable");
+    const listener = vi.fn();
+    const off = subscribeScanSubmitResolution(listener);
+    try {
+      submitMock.mockImplementationOnce(async () => {
+        localStorage.setItem(storageKey, "{unreadable");
+        return serviceReceipt(dispatchKey);
+      });
+      expect(await flushScanSubmitQueue(session)).toMatchObject({ ok: 1, failed: 1 });
+      expect(localStorage.getItem(storageKey)).toBe("{unreadable");
+      expect(listener).toHaveBeenCalledTimes(1);
+      expect(listener).toHaveBeenCalledWith(dispatchKey, serviceReceipt(dispatchKey));
+    } finally { off(); }
   });
 
   it("keeps a confirmed inline receipt true without overwriting unreadable storage", async () => {
