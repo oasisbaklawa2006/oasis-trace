@@ -3,6 +3,7 @@
  * idempotency guard, local scan history, ready_to_submit status.
  */
 import { insertRow, isDuplicateError } from "@/lib/data";
+import { supabaseConfigured } from "@/lib/supabase";
 import { validateBarcodeIdentity } from "@/lib/barcodeIdentity";
 import {
   buildCartonIdentityScanPayload,
@@ -298,12 +299,17 @@ export async function processDispatchGateCtnSoScan(
   // multiple shipping labels (see resolveUnambiguousShippingLabelId).
   const shippingLabelId = resolveUnambiguousShippingLabelId(order.order_number, resolutionCtx);
 
-  await insertRow("ols_gate_scans", {
-    qr_ref: match.scanned,
-    shipping_label_id: shippingLabelId,
-    result: "green",
-    reason: "CTN-SO gate verified — ready for Central submit",
-  });
+  // Core requires the owner-bound scan-history observation above. It does not
+  // require a browser-authored physical Gate clearance. Keep legacy demo rows
+  // only in local demo; the live CTN-SO path must not write a green gate row.
+  if (!supabaseConfigured) {
+    await insertRow("ols_gate_scans", {
+      qr_ref: match.scanned,
+      shipping_label_id: shippingLabelId,
+      result: "green",
+      reason: "CTN-SO demo observation — not physical Gate clearance",
+    });
+  }
 
   return {
     ok: true,

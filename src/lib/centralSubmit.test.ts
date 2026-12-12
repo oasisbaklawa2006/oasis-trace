@@ -248,6 +248,38 @@ describe("submitCentralScan", () => {
     },
   );
 
+  it.each([
+    { app_metadata: {}, user_metadata: { ols_roles: ["admin"] } },
+    { app_metadata: { ols_roles: ["buyer"] }, user_metadata: { ols_roles: ["security"] } },
+    { app_metadata: { ols_roles: "admin" }, user_metadata: { ols_roles: ["dispatch"] } },
+  ])("rejects untrusted or malformed client roles without an Edge invocation: %j", async metadata => {
+    backend.configured = true;
+    const forged = { user: { id: "u2", ...metadata } } as unknown as Session;
+    expect(await submitCentralScan({ ...request, session: forged })).toMatchObject({ ok: false, failureReason: "forbidden" });
+    expect(backend.invoke).not.toHaveBeenCalled();
+  });
+
+  it("does not let caller-editable roles revoke an eligible trusted role", async () => {
+    backend.configured = true;
+    mockSubmitWithReadback(receipt);
+    const trusted = { user: { id: "u1", app_metadata: { ols_roles: ["security"] }, user_metadata: { ols_roles: ["buyer"] } } } as unknown as Session;
+    expect(await submitCentralScan({ ...request, session: trusted })).toMatchObject({ ok: true, readbackStatus: "confirmed" });
+  });
+
+  it.each([false, undefined])("rejects a success-shaped non-duplicate HTTP 409 (%s)", async duplicate => {
+    backend.configured = true;
+    vi.mocked(listTable).mockResolvedValueOnce([{ id: "hist-1", metadata: { retained: true } }]);
+    backend.invoke.mockResolvedValueOnce({ data: null, error: {
+      message: "Conflict",
+      context: new Response(JSON.stringify({ ...receipt, duplicate }), { status: 409 }),
+    } });
+    expect(await submitCentralScan(request)).toMatchObject({ ok: false, status: "failed", failureReason: "idempotency_conflict" });
+    expect(backend.invoke).toHaveBeenCalledTimes(1);
+    expect(updateRow).not.toHaveBeenCalledWith("ols_scan_history", "hist-1", {
+      metadata: expect.objectContaining({ central_sync_status: "submitted" }),
+    });
+  });
+
   it("never converts a failed response into a submitted status", async () => {
     backend.configured = true;
     backend.invoke.mockResolvedValue({ data: { ...receipt, ok: false }, error: null });
