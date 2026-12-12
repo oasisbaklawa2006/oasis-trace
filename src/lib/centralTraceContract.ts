@@ -12,6 +12,7 @@ import {
   SOURCE_APP,
   ORDER_NUMBER_RE,
   scanIdempotencyKey,
+  normalizeScanIdempotencyKey,
   type CentralCartonIdentityScanPayload,
   type CentralDispatchGateScanPayload,
   type ScanType,
@@ -159,7 +160,7 @@ const dispatchGatePayloadSchema = z
   .object({
     contract_version: z.literal(CENTRAL_TRACE_CONTRACT_VERSION).optional(),
     source_app: z.literal(SOURCE_APP),
-    order_id: z.string().uuid({ message: "order_id must be a UUID" }),
+    order_id: z.string().trim().uuid({ message: "order_id must be a UUID" }).transform(id => id.toLowerCase()),
     order_number: z.string().regex(ORDER_NUMBER_RE, "order_number must match SO-YYYY-####"),
     scan_type: z.literal("dispatch_gate"),
     verification_type: z.literal("gate_check"),
@@ -175,7 +176,7 @@ const cartonIdentityPayloadSchema = z
   .object({
     contract_version: z.literal(CENTRAL_TRACE_CONTRACT_VERSION).optional(),
     source_app: z.literal(SOURCE_APP),
-    order_id: z.string().uuid().optional(),
+    order_id: z.string().trim().uuid().transform(id => id.toLowerCase()).optional(),
     order_number: z.string().regex(ORDER_NUMBER_RE).optional(),
     scan_type: z.literal("carton"),
     verification_type: z.literal("identity_match"),
@@ -262,11 +263,11 @@ export function validateCentralScanPayload(
     };
   }
 
-  if (!payload.barcode_value.trim()) {
+  if (!payload.barcode_value.trim() || payload.barcode_value.includes("|")) {
     return {
       ok: false,
       code: "malformed_barcode",
-      message: "barcode_value must not be empty",
+      message: "barcode_value must be nonempty and must not contain the reserved key separator",
     };
   }
 
@@ -284,7 +285,7 @@ export function validateIdempotencyKeyConsistency(
 ): ContractValidationResult<CentralScanPayloadV1> {
   const scanType = payload.scan_type as ScanType;
   const expected = scanIdempotencyKey(scanType, payload.barcode_value, payload.order_id);
-  if (idempotencyKey.trim() !== expected) {
+  if (normalizeScanIdempotencyKey(idempotencyKey) !== expected) {
     return {
       ok: false,
       code: "idempotency_mismatch",
@@ -349,7 +350,7 @@ export interface CentralOrderRef {
 export function resolveCentralOrderId(order: CentralOrderRef): string | null {
   const ref = order.external_ref?.trim();
   if (!ref || !CENTRAL_ORDER_ID_RE.test(ref)) return null;
-  return ref;
+  return ref.toLowerCase();
 }
 
 /** Stamp v1.0 contract version on a producer payload before Central handoff. */
@@ -384,5 +385,6 @@ export const PERMANENT_SUBMIT_FAILURE_REASONS = new Set([
   "not_verified",
   "invalid_request",
   "invalid_contract",
+  "idempotency_conflict",
   "submit_disabled",
 ]);

@@ -44,6 +44,19 @@ const otherSession = {
 
 const submitMock = vi.fn();
 
+function serviceReceipt(key: string, duplicate = false) {
+  return {
+    ok: !duplicate,
+    duplicate,
+    status: "submitted",
+    message: "Service receipt",
+    centralReference: "550e8400-e29b-41d4-a716-446655440098",
+    submittedAt: "2026-11-29T00:00:00Z",
+    idempotencyKey: key,
+    readbackStatus: "confirmed",
+  };
+}
+
 vi.mock("@/lib/data", () => ({
   isOnline: vi.fn(() => true),
   subscribeOnline: vi.fn(() => () => {}),
@@ -125,12 +138,7 @@ describe("scanSubmitQueue", () => {
       session,
     });
 
-    submitMock.mockResolvedValueOnce({
-      ok: true,
-      status: "submitted",
-      message: "Submitted to Central",
-      centralReference: "CENTRAL-1",
-    });
+    submitMock.mockResolvedValueOnce(serviceReceipt("k-reconnect"));
 
     const result = await flushScanSubmitQueue(session);
     expect(result.ok).toBe(1);
@@ -145,16 +153,164 @@ describe("scanSubmitQueue", () => {
       session,
     });
 
-    submitMock.mockResolvedValueOnce({
-      ok: false,
-      duplicate: true,
-      status: "submitted",
-      message: "Scan already recorded",
-    });
+    submitMock.mockResolvedValueOnce(serviceReceipt("k-dup", true));
 
     const result = await flushScanSubmitQueue(session);
     expect(result.ok).toBe(1);
     expect(getPendingScans()).toHaveLength(0);
+  });
+
+  it.each([
+    { ...serviceReceipt(dispatchKey, true), centralReference: undefined },
+    { ...serviceReceipt(dispatchKey), idempotencyKey: dispatchKeyB },
+    { ...serviceReceipt(dispatchKey), submittedAt: undefined },
+    { ...serviceReceipt(dispatchKey), readbackStatus: "unverified" },
+    { ...serviceReceipt(dispatchKey), centralReference: "fake-123" },
+    { ...serviceReceipt(dispatchKey), centralReference: "synthetic-123" },
+    { ...serviceReceipt(dispatchKey), centralReference: "CS-valid " },
+    { ...serviceReceipt(dispatchKey), centralReference: "X".repeat(256) },
+  ])("retains a pending scan when receipt is unconfirmed: %j", async (response) => {
+    enqueuePendingScan({ idempotencyKey: dispatchKey, payload: dispatchPayload, session });
+    submitMock.mockResolvedValueOnce(response);
+    const result = await flushScanSubmitQueue(session);
+    expect(result.ok).toBe(0);
+    expect(result.failed).toBe(1);
+    expect(getPendingScans()).toHaveLength(1);
+    expect(getPendingScans()[0].attempts).toBe(1);
+  });
+
+  it("normalizes padded keys and prevents a second operator replacing the queued envelope", async () => {
+    vi.mocked(isOnline).mockReturnValue(false);
+    await submitWithOfflineRetry({ idempotencyKey: `  ${dispatchKey}  `, payload: dispatchPayload, session });
+    await submitWithOfflineRetry({ idempotencyKey: dispatchKey, payload: dispatchPayload, session });
+    vi.mocked(isOnline).mockReturnValue(true);
+    const other = await submitWithOfflineRetry({ idempotencyKey: dispatchKey, payload: dispatchPayload, session: otherSession });
+    expect(other.failureReason).toBe("forbidden");
+    expect(submitMock).not.toHaveBeenCalled();
+    expect(getPendingScans()).toHaveLength(1);
+    expect(getPendingScans()[0]).toMatchObject({ idempotencyKey: dispatchKey, ownerUserId: "u1" });
+  });
+
+  it("preserves all cross-operator entries when legacy padded keys collide", () => {
+    const legacy = [
+      { idempotencyKey: ` ${dispatchKey} `, payload: dispatchPayload,
+        ownerUserId: "u1", enqueuedAt: 1, attempts: 10, nextRetryAt: 1, permanentFailure: true },
+      { idempotencyKey: dispatchKey, payload: dispatchPayload,
+        ownerUserId: "u2", enqueuedAt: 2, attempts: 0, nextRetryAt: 2 },
+    ];
+    localStorage.setItem("ols_scan_submit_queue", JSON.stringify(legacy));
+    expect(() => enqueuePendingScan({ idempotencyKey: dispatchKey, payload: dispatchPayload, session }))
+      .toThrow("Scan queue ownership conflict");
+    expect(getPendingScans()).toEqual(legacy);
+  });
+
+  it.each(["permanent", "transient", "exception"])("scopes legacy collision failure to replay owner: %s", async (kind) => {
+    const foreign = { idempotencyKey: ` ${dispatchKey.replace(CENTRAL_ORDER_ID, CENTRAL_ORDER_ID.toUpperCase())} `, payload: dispatchPayload,
+      ownerUserId: "u1", enqueuedAt: 1, attempts: 3, nextRetryAt: 1 };
+    const own = { idempotencyKey: dispatchKey, payload: dispatchPayload,
+      ownerUserId: "u2", enqueuedAt: 2, attempts: 0, nextRetryAt: 2 };
+    localStorage.setItem("ols_scan_submit_queue", JSON.stringify([foreign, own]));
+    if (kind === "exception") submitMock.mockRejectedValueOnce(new Error("network"));
+    else submitMock.mockResolvedValueOnce({ ok: false, status: "failed",
+      message: "failure", failureReason: kind === "permanent" ? "forbidden" : "network_error" });
+    await flushScanSubmitQueue(otherSession);
+    const pending = getPendingScans();
+    expect(pending[0]).toEqual(foreign);
+    expect(pending[1]).toMatchObject(kind === "permanent"
+      ? { ownerUserId: "u2", permanentFailure: true, failureReason: "forbidden" }
+      : { ownerUserId: "u2", attempts: 1, lastError: expect.any(String) });
+  });
+
+  it.each(["permanent", "transient", "exception"])("updates the active alias rather than the same-owner failed alias: %s", async (kind) => {
+    const archived = { idempotencyKey: ` ${dispatchKey.replace(CENTRAL_ORDER_ID, CENTRAL_ORDER_ID.toUpperCase())} `, payload: dispatchPayload,
+      ownerUserId: "u2", enqueuedAt: 1, attempts: 10, nextRetryAt: 1,
+      permanentFailure: true, failureReason: "archived" };
+    const active = { idempotencyKey: dispatchKey, payload: dispatchPayload,
+      ownerUserId: "u2", enqueuedAt: 2, attempts: 0, nextRetryAt: 2 };
+    localStorage.setItem("ols_scan_submit_queue", JSON.stringify([archived, active]));
+    if (kind === "exception") submitMock.mockRejectedValueOnce(new Error("network"));
+    else submitMock.mockResolvedValueOnce({ ok: false, status: "failed",
+      message: "failure", failureReason: kind === "permanent" ? "idempotency_conflict" : "network_error" });
+    await flushScanSubmitQueue(otherSession);
+    const pending = getPendingScans();
+    expect(pending[0]).toEqual(archived);
+    expect(pending[1]).toMatchObject(kind === "permanent"
+      ? { ownerUserId: "u2", permanentFailure: true, failureReason: "idempotency_conflict" }
+      : { ownerUserId: "u2", attempts: 1, lastError: expect.any(String) });
+  });
+
+  it("drains only the replay owner after a canonical receipt for a legacy uppercase order UUID", async () => {
+    const foreign = { idempotencyKey: dispatchKey, payload: dispatchPayload,
+      ownerUserId: "u1", enqueuedAt: 1, attempts: 0, nextRetryAt: 1 };
+    const own = { idempotencyKey: dispatchKey.replace(CENTRAL_ORDER_ID, CENTRAL_ORDER_ID.toUpperCase()),
+      payload: { ...dispatchPayload, order_id: CENTRAL_ORDER_ID.toUpperCase() },
+      ownerUserId: "u2", enqueuedAt: 2, attempts: 0, nextRetryAt: 2 };
+    localStorage.setItem("ols_scan_submit_queue", JSON.stringify([foreign, own]));
+    submitMock.mockResolvedValueOnce(serviceReceipt(dispatchKey));
+    const result = await flushScanSubmitQueue(otherSession);
+    expect(result.ok).toBe(1);
+    expect(submitMock).toHaveBeenCalledWith(expect.objectContaining({ idempotencyKey: dispatchKey, session: otherSession }));
+    expect(getPendingScans()).toEqual([foreign]);
+  });
+
+  it.each(["success", "permanent"])("emits canonical settlement keys for legacy aliases: %s", async (kind) => {
+    const legacy = { idempotencyKey: `  ${dispatchKey.replace(CENTRAL_ORDER_ID, CENTRAL_ORDER_ID.toUpperCase())}  `,
+      payload: dispatchPayload, ownerUserId: "u1", enqueuedAt: 1, attempts: 0, nextRetryAt: 1 };
+    localStorage.setItem("ols_scan_submit_queue", JSON.stringify([legacy]));
+    const resolved = vi.fn();
+    const unsubscribe = subscribeScanSubmitResolution(resolved);
+    try {
+      const response = kind === "success" ? serviceReceipt(dispatchKey) :
+        { ok: false, status: "failed", message: "Conflict", failureReason: "idempotency_conflict" };
+      submitMock.mockResolvedValueOnce(response);
+      await flushScanSubmitQueue(session);
+      expect(resolved).toHaveBeenCalledTimes(1);
+      expect(resolved).toHaveBeenCalledWith(dispatchKey, response);
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  it("defers rollout-blocked receipts in both queue paths without exhausting retries", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
+      const deferred = { ok: false, status: "retry_pending", message: "Readback rollout unavailable",
+        failureReason: "unconfirmed_readback", readbackStatus: "unverified", readbackDeferred: true };
+      submitMock.mockResolvedValue(deferred);
+      const req = { idempotencyKey: dispatchKey, payload: dispatchPayload, session };
+      expect(await submitWithOfflineRetry(req)).toMatchObject({ queued: true, readbackDeferred: true });
+      expect(getPendingScans()[0]).toMatchObject({ attempts: 0, nextRetryAt: Date.now() + 60_000 });
+      for (let i = 0; i < 12; i++) {
+        vi.setSystemTime(Date.now() + 60_000);
+        await flushScanSubmitQueue(session);
+        expect(getPendingScans()[0]).toMatchObject({ attempts: 0, nextRetryAt: Date.now() + 60_000 });
+        expect(getPermanentFailures()).toHaveLength(0);
+      }
+      expect(submitMock).toHaveBeenCalledTimes(13);
+      vi.setSystemTime(Date.now() + 60_000);
+      submitMock.mockResolvedValueOnce(serviceReceipt(dispatchKey));
+      expect(await flushScanSubmitQueue(session)).toMatchObject({ ok: 1 });
+      expect(getPendingScans()).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("still exhausts the retry budget for genuine transport errors", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
+      submitMock.mockResolvedValue({ ok: false, status: "failed", message: "Timeout", failureReason: "network_error" });
+      await submitWithOfflineRetry({ idempotencyKey: dispatchKey, payload: dispatchPayload, session });
+      for (let i = 1; i < 10; i++) {
+        vi.setSystemTime(Date.now() + 60_000);
+        await flushScanSubmitQueue(session);
+      }
+      expect(getPermanentFailures()[0]).toMatchObject({ attempts: 10, failureReason: "max_attempts_exceeded" });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("reload recovery restores queue from localStorage", () => {
@@ -246,8 +402,8 @@ describe("scanSubmitQueue", () => {
     });
 
     submitMock
-      .mockResolvedValueOnce({ ok: true, status: "submitted", message: "ok-a" })
-      .mockResolvedValueOnce({ ok: true, status: "submitted", message: "ok-b" });
+      .mockResolvedValueOnce(serviceReceipt("k-a"))
+      .mockResolvedValueOnce(serviceReceipt("k-b"));
 
     const result = await flushScanSubmitQueue(session);
     expect(result.ok).toBe(2);
@@ -278,11 +434,7 @@ describe("scanSubmitQueue", () => {
 
     vi.advanceTimersByTime(5_000);
 
-    submitMock.mockResolvedValueOnce({
-      ok: true,
-      status: "submitted",
-      message: "Submitted",
-    });
+    submitMock.mockResolvedValueOnce(serviceReceipt(dispatchKey));
 
     const flush = await flushScanSubmitQueue(session);
     expect(flush.ok).toBe(1);
@@ -394,12 +546,7 @@ describe("scanSubmitQueue", () => {
       session,
     });
 
-    submitMock.mockResolvedValueOnce({
-      ok: true,
-      status: "submitted",
-      message: "Submitted to Central",
-      centralReference: "CENTRAL-BG-1",
-    });
+    submitMock.mockResolvedValueOnce(serviceReceipt("k-bg"));
 
     await flushScanSubmitQueue(session);
 

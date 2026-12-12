@@ -152,6 +152,21 @@ export function verifyCartonBarcodeMatch(scanned: string, expected: string): Bar
   };
 }
 
+/** Canonicalize only the order UUID segment of a legacy scan key.
+ * Preserve the other identity segments and reject mismatches during validation.
+ */
+export function normalizeScanIdempotencyKey(key: string): string {
+  const trimmed = key.trim();
+  const parts = trimmed.split("|");
+  if (parts.length === 4 && parts[0] === SOURCE_APP &&
+      (parts[1] === "dispatch_gate" || parts[1] === "carton") &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(parts[3].trim())) {
+    parts[3] = parts[3].trim().toLowerCase();
+    return parts.join("|");
+  }
+  return trimmed;
+}
+
 /** Stable idempotency key for Central scan deduplication. */
 export function scanIdempotencyKey(
   scanType: ScanType,
@@ -159,7 +174,7 @@ export function scanIdempotencyKey(
   orderId?: string,
 ): string {
   const parts = [SOURCE_APP, scanType, barcodeValue.trim().toUpperCase()];
-  if (orderId) parts.push(orderId);
+  if (orderId) parts.push(orderId.trim().toLowerCase());
   return parts.join("|");
 }
 
@@ -174,7 +189,7 @@ export function buildDispatchGateScanPayload(opts: {
   const verification = verifyCartonBarcodeMatch(opts.barcode_value, opts.expected_barcode);
   return {
     source_app: SOURCE_APP,
-    order_id: opts.order_id,
+    order_id: opts.order_id.trim().toLowerCase(),
     order_number: opts.order_number.trim().toUpperCase(),
     scan_type: "dispatch_gate",
     verification_type: "gate_check",
@@ -198,7 +213,7 @@ export function buildCartonIdentityScanPayload(opts: {
   const verification = verifyCartonBarcodeMatch(opts.barcode_value, expected);
   return {
     source_app: SOURCE_APP,
-    order_id: opts.order_id,
+    order_id: opts.order_id?.trim().toLowerCase(),
     order_number: opts.order_number?.trim().toUpperCase(),
     scan_type: "carton",
     verification_type: "identity_match",
