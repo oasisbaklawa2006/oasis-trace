@@ -667,3 +667,25 @@ describe("preserved WA-18 queue durability", () => {
     } finally { off(); }
   });
 });
+
+it("does not emit a prior owner's receipt after logout unregisters the session provider", async () => {
+  localStorage.clear();
+  submitMock.mockReset();
+  vi.mocked(isOnline).mockReturnValue(true);
+  registerScanQueueSessionProvider(() => session);
+  enqueuePendingScan({ idempotencyKey: dispatchKey, payload: dispatchPayload, session });
+  const listener = vi.fn();
+  const off = subscribeScanSubmitResolution(listener);
+  try {
+    submitMock.mockImplementationOnce(async () => {
+      unregisterScanQueueSessionProvider();
+      return serviceReceipt(dispatchKey);
+    });
+    expect(await flushScanSubmitQueue(session)).toMatchObject({ ok: 1, failed: 0 });
+    expect(listener).not.toHaveBeenCalled();
+  } finally {
+    off();
+    unregisterScanQueueSessionProvider();
+    localStorage.clear();
+  }
+});

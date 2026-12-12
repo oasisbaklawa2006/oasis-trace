@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { submitWithOfflineRetry } from "@/lib/scanSubmitQueue";
 import GateScan from "./GateScan";
@@ -34,6 +34,8 @@ it.each([true, false])("keeps confirmed CTN-SO receipt neutral (first submit: %s
   expect(pending.closest('[role="status"]')).not.toHaveClass("border-success");
   fireEvent.click(submit);
   const confirmed = await screen.findByText("Order barcode observation recorded by Core. No Gate clearance granted.");
-  expect(confirmed.closest('[role="status"]')).not.toHaveClass("border-success");
-  expect(within(confirmed.closest('[role="status"]')!).queryByText(/GREEN —/)).toBeNull();
+  const status = confirmed.closest('[role="status"]');
+  expect(status).toBeInTheDocument();
+  expect(status).not.toHaveClass("border-success");
+  expect(status).not.toHaveTextContent("GREEN —");
 });

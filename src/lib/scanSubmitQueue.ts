@@ -355,6 +355,10 @@ export async function flushScanSubmitQueue(
   if (flushing) return { ok: 0, failed: 0, permanent: 0, skipped: 0 };
   if (!session?.user || !isOnline()) return { ok: 0, failed: 0, permanent: 0, skipped: 0 };
 
+  // A replay started with a registered auth source must stop and suppress
+  // notifications after logout, even if the source is subsequently unregistered.
+  const startedWithProvider = sessionProvider !== null;
+  const ownerStillActive = () => !startedWithProvider && !sessionProvider || currentOwnerId() === session.user.id;
   flushing = true;
   let ok = 0;
   let failed = 0;
@@ -366,7 +370,7 @@ export async function flushScanSubmitQueue(
     const queue = loadQueue(true).slice().sort((a, b) => a.enqueuedAt - b.enqueuedAt);
 
     for (const item of queue) {
-      if (sessionProvider && currentOwnerId() !== session.user.id) break;
+      if (!ownerStillActive()) break;
       if (item.permanentFailure) {
         permanent++;
         continue;
@@ -403,14 +407,14 @@ export async function flushScanSubmitQueue(
           failed++;
           break;
         }
-        if (!sessionProvider || currentOwnerId() === item.ownerUserId) emitScanSubmitResolution(req.idempotencyKey, result);
+        if (ownerStillActive()) emitScanSubmitResolution(req.idempotencyKey, result);
         continue;
       }
 
       result = unconfirmedResult(result);
       if (isPermanentSubmitFailure(result.failureReason)) {
         markPermanentFailure(item.idempotencyKey, session.user.id, result);
-        if (!sessionProvider || currentOwnerId() === item.ownerUserId) emitScanSubmitResolution(req.idempotencyKey, result);
+        if (ownerStillActive()) emitScanSubmitResolution(req.idempotencyKey, result);
         permanent++;
         continue;
       }
