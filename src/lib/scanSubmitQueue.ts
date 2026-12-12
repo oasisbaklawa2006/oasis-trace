@@ -68,13 +68,20 @@ function notify() {
   listeners.forEach(l => l(size));
 }
 
-function loadQueue(): PendingScanEnvelope[] {
+class QueueStorageError extends Error {}
+
+function loadQueue(strict = false): PendingScanEnvelope[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw) as PendingScanEnvelope[];
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed) || parsed.some(item => !item || typeof item !== "object" ||
+      typeof item.idempotencyKey !== "string" || typeof item.ownerUserId !== "string")) {
+      throw new QueueStorageError("Invalid scan queue storage");
+    }
+    return parsed;
   } catch {
+    if (strict) throw new QueueStorageError("Scan queue storage cannot be read safely");
     return [];
   }
 }
@@ -83,7 +90,7 @@ function saveQueue(items: PendingScanEnvelope[]) {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
   } catch {
-    /* quota / private mode — best effort */
+    throw new QueueStorageError("Scan queue storage could not be saved");
   }
   notify();
 }
@@ -99,7 +106,7 @@ function upsertEnvelope(req: CentralSubmitRequest): PendingScanEnvelope {
     throw new Error("Session required to enqueue scan submission");
   }
 
-  const queue = loadQueue();
+  const queue = loadQueue(true);
   const key = normalizeScanIdempotencyKey(req.idempotencyKey);
   const matches = queue.filter(e => normalizeScanIdempotencyKey(e.idempotencyKey) === key);
   // Old localStorage snapshots may contain several padded variants of one key.
@@ -133,9 +140,10 @@ export function enqueuePendingScan(req: CentralSubmitRequest): PendingScanEnvelo
 }
 
 export function removePendingScan(idempotencyKey: string, ownerUserId?: string): void {
-  const queue = loadQueue().filter(e => normalizeScanIdempotencyKey(e.idempotencyKey) !== normalizeScanIdempotencyKey(idempotencyKey) ||
+  const queue = loadQueue(true);
+  const retained = queue.filter(e => normalizeScanIdempotencyKey(e.idempotencyKey) !== normalizeScanIdempotencyKey(idempotencyKey) ||
     (ownerUserId !== undefined && e.ownerUserId !== ownerUserId));
-  saveQueue(queue);
+  if (retained.length !== queue.length) saveQueue(retained);
 }
 
 export function getPendingScans(): PendingScanEnvelope[] {
@@ -177,7 +185,7 @@ function markPermanentFailure(
   ownerUserId: string,
   result: CentralSubmitResult,
 ): PendingScanEnvelope | undefined {
-  const queue = loadQueue();
+  const queue = loadQueue(true);
   const idx = queue.findIndex(e => !e.permanentFailure && e.ownerUserId === ownerUserId && normalizeScanIdempotencyKey(e.idempotencyKey) === normalizeScanIdempotencyKey(idempotencyKey));
   if (idx < 0) return undefined;
   const updated: PendingScanEnvelope = {
@@ -192,7 +200,7 @@ function markPermanentFailure(
 }
 
 function recordTransientFailure(idempotencyKey: string, ownerUserId: string, message: string, readbackDeferred = false): void {
-  const queue = loadQueue();
+  const queue = loadQueue(true);
   const idx = queue.findIndex(e => !e.permanentFailure && e.ownerUserId === ownerUserId && normalizeScanIdempotencyKey(e.idempotencyKey) === normalizeScanIdempotencyKey(idempotencyKey));
   if (idx < 0) return;
   const item = queue[idx];
@@ -246,6 +254,16 @@ function unconfirmedResult(result: CentralSubmitResult): CentralSubmitResult {
 export async function submitWithOfflineRetry(
   req: CentralSubmitRequest,
 ): Promise<CentralSubmitResult & { queued?: boolean }> {
+  try {
+    return await submitWithDurableQueue(req);
+  } catch (err) {
+    if (!(err instanceof QueueStorageError)) throw err;
+    return { ok: false, status: "failed", message: "Local scan queue storage is unavailable; retry was not saved",
+      failureReason: "queue_storage_unavailable" };
+  }
+}
+
+async function submitWithDurableQueue(req: CentralSubmitRequest): Promise<CentralSubmitResult & { queued?: boolean }> {
   if (!req.session?.user) {
     return {
       ok: false,
@@ -269,7 +287,7 @@ export async function submitWithOfflineRetry(
 
   req = { ...req, payload: { ...contract.payload } };
 
-  const conflict = loadQueue().some(e => normalizeScanIdempotencyKey(e.idempotencyKey) === req.idempotencyKey && e.ownerUserId !== ownerUserId);
+  const conflict = loadQueue(true).some(e => normalizeScanIdempotencyKey(e.idempotencyKey) === req.idempotencyKey && e.ownerUserId !== ownerUserId);
   if (conflict) {
     return {
       ok: false,
@@ -305,10 +323,13 @@ export async function submitWithOfflineRetry(
   }
 
   if (hasServiceReceipt(result, req.idempotencyKey)) {
-    removePendingScan(req.idempotencyKey, ownerUserId);
+    // A confirmed remote receipt remains true even if local cleanup fails.
+    try { removePendingScan(req.idempotencyKey, ownerUserId); }
+    catch (err) { if (!(err instanceof QueueStorageError)) throw err; }
     return result;
   }
 
+  if (result.status === "preview_only") return result;
   result = unconfirmedResult(result);
   if (isPermanentSubmitFailure(result.failureReason)) {
     enqueuePendingScan(req);
@@ -334,6 +355,10 @@ export async function flushScanSubmitQueue(
   if (flushing) return { ok: 0, failed: 0, permanent: 0, skipped: 0 };
   if (!session?.user || !isOnline()) return { ok: 0, failed: 0, permanent: 0, skipped: 0 };
 
+  // A replay started with a registered auth source must stop and suppress
+  // notifications after logout, even if the source is subsequently unregistered.
+  const startedWithProvider = sessionProvider !== null;
+  const ownerStillActive = () => !startedWithProvider && !sessionProvider || currentOwnerId() === session.user.id;
   flushing = true;
   let ok = 0;
   let failed = 0;
@@ -342,9 +367,10 @@ export async function flushScanSubmitQueue(
 
   try {
     const now = Date.now();
-    const queue = getPendingScans();
+    const queue = loadQueue(true).slice().sort((a, b) => a.enqueuedAt - b.enqueuedAt);
 
     for (const item of queue) {
+      if (!ownerStillActive()) break;
       if (item.permanentFailure) {
         permanent++;
         continue;
@@ -374,16 +400,25 @@ export async function flushScanSubmitQueue(
       }
 
       if (hasServiceReceipt(result, item.idempotencyKey)) {
-        removePendingScan(item.idempotencyKey, item.ownerUserId);
-        emitScanSubmitResolution(req.idempotencyKey, result);
         ok++;
+        let cleanupFailed = false;
+        try { removePendingScan(item.idempotencyKey, item.ownerUserId); }
+        catch (err) {
+          if (!(err instanceof QueueStorageError)) throw err;
+          failed++;
+          cleanupFailed = true;
+        }
+        // Confirmed remote evidence must reach the active owner even when
+        // local storage cannot be cleaned. Do not replay further entries.
+        if (ownerStillActive()) emitScanSubmitResolution(req.idempotencyKey, result);
+        if (cleanupFailed) break;
         continue;
       }
 
       result = unconfirmedResult(result);
       if (isPermanentSubmitFailure(result.failureReason)) {
         markPermanentFailure(item.idempotencyKey, session.user.id, result);
-        emitScanSubmitResolution(req.idempotencyKey, result);
+        if (ownerStillActive()) emitScanSubmitResolution(req.idempotencyKey, result);
         permanent++;
         continue;
       }
@@ -392,6 +427,9 @@ export async function flushScanSubmitQueue(
       failed++;
       break;
     }
+  } catch (err) {
+    if (!(err instanceof QueueStorageError)) throw err;
+    failed++;
   } finally {
     flushing = false;
   }

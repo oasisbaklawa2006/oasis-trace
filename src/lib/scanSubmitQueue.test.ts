@@ -93,6 +93,8 @@ describe("scanSubmitQueue", () => {
 
   afterEach(() => {
     vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+    unregisterScanQueueSessionProvider();
   });
 
   it("offline enqueue persists envelope with deterministic idempotency key", async () => {
@@ -578,4 +580,119 @@ describe("scanSubmitQueue", () => {
     expect(resolved).toEqual([{ key: "k-bg-perm", failureReason: "forbidden" }]);
     off();
   });
+});
+
+describe("preserved WA-18 queue durability", () => {
+  const storageKey = "ols_scan_submit_queue";
+  const request = { idempotencyKey: dispatchKey, payload: dispatchPayload, session };
+  beforeEach(() => {
+    localStorage.clear();
+    submitMock.mockReset();
+    unregisterScanQueueSessionProvider();
+    vi.mocked(isOnline).mockReturnValue(true);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    unregisterScanQueueSessionProvider();
+  });
+
+  it("does not promise offline retry when storage quota is exhausted", async () => {
+    vi.mocked(isOnline).mockReturnValue(false);
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("Quota", "QuotaExceededError"); });
+    expect(await submitWithOfflineRetry(request)).toMatchObject({ ok: false, status: "failed", failureReason: "queue_storage_unavailable" });
+    expect(submitMock).not.toHaveBeenCalled();
+    expect(getPendingScans()).toHaveLength(0);
+  });
+
+  it.each(["{unreadable", "{}", "[null]"])("preserves malformed queue storage %s", async raw => {
+    localStorage.setItem(storageKey, raw);
+    vi.mocked(isOnline).mockReturnValue(false);
+    const result = await submitWithOfflineRetry(request);
+    expect(result.failureReason).toBe("queue_storage_unavailable");
+    expect(result.queued).toBeUndefined();
+    expect(localStorage.getItem(storageKey)).toBe(raw);
+    expect(submitMock).not.toHaveBeenCalled();
+  });
+
+  it("does not promise a retry after network and storage failure", async () => {
+    submitMock.mockRejectedValueOnce(new Error("disconnected"));
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("Blocked", "SecurityError"); });
+    const result = await submitWithOfflineRetry(request);
+    expect(result).toMatchObject({ ok: false, status: "failed", failureReason: "queue_storage_unavailable" });
+    expect(result.queued).toBeUndefined();
+  });
+
+  it("preserves unreadable storage created while an independently confirmed receipt is in flight", async () => {
+    registerScanQueueSessionProvider(() => session);
+    enqueuePendingScan(request);
+    const listener = vi.fn();
+    const off = subscribeScanSubmitResolution(listener);
+    try {
+      submitMock.mockImplementationOnce(async () => {
+        localStorage.setItem(storageKey, "{unreadable");
+        return serviceReceipt(dispatchKey);
+      });
+      expect(await flushScanSubmitQueue(session)).toMatchObject({ ok: 1, failed: 1 });
+      expect(localStorage.getItem(storageKey)).toBe("{unreadable");
+      expect(listener).toHaveBeenCalledTimes(1);
+      expect(listener).toHaveBeenCalledWith(dispatchKey, serviceReceipt(dispatchKey));
+    } finally { off(); }
+  });
+
+  it("keeps a confirmed inline receipt true without overwriting unreadable storage", async () => {
+    enqueuePendingScan(request);
+    submitMock.mockImplementationOnce(async () => {
+      localStorage.setItem(storageKey, "{unreadable");
+      return serviceReceipt(dispatchKey);
+    });
+    expect(await submitWithOfflineRetry(request)).toEqual(serviceReceipt(dispatchKey));
+    expect(localStorage.getItem(storageKey)).toBe("{unreadable");
+  });
+
+  it("does not queue a missing-backend preview", async () => {
+    const preview = { ok: false, status: "preview_only", message: "No Central backend", failureReason: "missing_supabase" };
+    submitMock.mockResolvedValueOnce(preview);
+    expect(await submitWithOfflineRetry(request)).toEqual(preview);
+    expect(getPendingScans()).toHaveLength(0);
+  });
+
+  it("keeps owner-scoped conflict and suppresses replay notification after account switch", async () => {
+    let active = session;
+    registerScanQueueSessionProvider(() => active);
+    enqueuePendingScan(request);
+    expect(() => enqueuePendingScan({ ...request, session: otherSession })).toThrow("Scan queue ownership conflict");
+    const listener = vi.fn();
+    const off = subscribeScanSubmitResolution(listener);
+    try {
+      submitMock.mockImplementationOnce(async () => {
+        active = otherSession;
+        return { ok: false, status: "failed", message: "Conflict", failureReason: "idempotency_conflict" };
+      });
+      expect(await flushScanSubmitQueue(session)).toMatchObject({ permanent: 1 });
+      expect(getPermanentFailures()).toMatchObject([{ ownerUserId: "u1", failureReason: "idempotency_conflict" }]);
+      expect(listener).not.toHaveBeenCalled();
+    } finally { off(); }
+  });
+});
+
+it("does not emit a prior owner's receipt after logout unregisters the session provider", async () => {
+  localStorage.clear();
+  submitMock.mockReset();
+  vi.mocked(isOnline).mockReturnValue(true);
+  registerScanQueueSessionProvider(() => session);
+  enqueuePendingScan({ idempotencyKey: dispatchKey, payload: dispatchPayload, session });
+  const listener = vi.fn();
+  const off = subscribeScanSubmitResolution(listener);
+  try {
+    submitMock.mockImplementationOnce(async () => {
+      unregisterScanQueueSessionProvider();
+      return serviceReceipt(dispatchKey);
+    });
+    expect(await flushScanSubmitQueue(session)).toMatchObject({ ok: 1, failed: 0 });
+    expect(listener).not.toHaveBeenCalled();
+  } finally {
+    off();
+    unregisterScanQueueSessionProvider();
+    localStorage.clear();
+  }
 });

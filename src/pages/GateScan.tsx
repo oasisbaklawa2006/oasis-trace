@@ -165,15 +165,17 @@ export default function GateScan() {
   }
 
   const fastScan = typeof window !== "undefined" && window.matchMedia("(max-width: 640px)").matches;
-  const showGreen = ctnResult?.ok || legacyResult?.kind === "green";
-  const showRed = (ctnResult && !ctnResult.ok) || legacyResult?.kind === "red";
+  const showGreen = !ctnResult && legacyResult?.kind === "green";
+  const observation = ctnResult?.ok === true;
+  const confirmedObservation = observation && submitResult?.status === "submitted" &&
+    submitResult.readbackStatus === "confirmed" && submitResult.idempotencyKey === ctnResult?.idempotencyKey;
 
   return (
     <div className={fastScan ? "ols-fast-scan" : undefined}>
       <PageHeader
         eyebrow="Security"
         title="Exit Gate Scan Control"
-        description="Scan CTN-SO order barcode for Central gate proof, or shipping QR for legacy dispatch clearance."
+        description="Scan CTN-SO for a Central order observation, or shipping QR for legacy dispatch clearance."
       />
 
       <div className="grid gap-6 lg:grid-cols-3">
@@ -207,11 +209,18 @@ export default function GateScan() {
             aria-live="polite"
             className={`mt-6 rounded-2xl border-2 p-8 text-center transition-all ${
               !ctnResult && !legacyResult ? "border-dashed border-border bg-surface-muted/30" :
-              showGreen ? "border-success bg-success/10" : "border-destructive bg-destructive/10"
+              observation ? "border-border bg-muted/30" : showGreen ? "border-success bg-success/10" : "border-destructive bg-destructive/10"
             }`}
           >
             {!ctnResult && !legacyResult ? (
               <p className="text-sm text-muted-foreground">Awaiting scan…</p>
+            ) : observation ? (
+              <div>
+                <ScanLine size={48} className="mx-auto mb-2" />
+                <p className="text-xl font-semibold">{confirmedObservation
+                  ? "Order barcode observation recorded by Core. No Gate clearance granted."
+                  : "Order barcode observation only. No Gate clearance granted."}</p>
+              </div>
             ) : showGreen ? (
               <div className="text-success">
                 <ShieldCheck size={64} className="mx-auto mb-2" />
