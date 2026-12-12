@@ -160,7 +160,7 @@ const dispatchGatePayloadSchema = z
   .object({
     contract_version: z.literal(CENTRAL_TRACE_CONTRACT_VERSION).optional(),
     source_app: z.literal(SOURCE_APP),
-    order_id: z.string().trim().uuid({ message: "order_id must be a UUID" }).transform(id => id.toLowerCase()),
+    order_id: z.string().trim().guid({ message: "order_id must be a UUID" }).transform(id => id.toLowerCase()),
     order_number: z.string().regex(ORDER_NUMBER_RE, "order_number must match SO-YYYY-####"),
     scan_type: z.literal("dispatch_gate"),
     verification_type: z.literal("gate_check"),
@@ -176,7 +176,7 @@ const cartonIdentityPayloadSchema = z
   .object({
     contract_version: z.literal(CENTRAL_TRACE_CONTRACT_VERSION).optional(),
     source_app: z.literal(SOURCE_APP),
-    order_id: z.string().trim().uuid().transform(id => id.toLowerCase()).optional(),
+    order_id: z.string().trim().guid().transform(id => id.toLowerCase()).optional(),
     order_number: z.string().regex(ORDER_NUMBER_RE).optional(),
     scan_type: z.literal("carton"),
     verification_type: z.literal("identity_match"),

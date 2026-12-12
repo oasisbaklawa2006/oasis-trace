@@ -59,6 +59,38 @@ describe("validateCentralScanPayload — valid handoff", () => {
     expect(r.ok).toBe(true);
     if (r.ok) expect(r.payload.scan_type).toBe("carton");
   });
+
+  it("keeps accepting any well-formed hex GUID order id (zod 4 .uuid() would reject non-RFC variants)", () => {
+    const nonRfc = "11111111-1111-1111-1111-111111111111";
+    const gate = buildDispatchGateScanPayload({
+      order_id: nonRfc,
+      order_number: "SO-2026-000136",
+      barcode_value: "CTN-SO-2026-000136",
+      expected_barcode: "CTN-SO-2026-000136",
+    });
+    const g = validateCentralScanPayload(gate);
+    expect(g.ok).toBe(true);
+    if (g.ok) expect(g.payload.order_id).toBe(nonRfc);
+    const carton = buildCartonIdentityScanPayload({
+      order_id: nonRfc.toUpperCase(),
+      order_number: "SO-2026-000136",
+      barcode_value: "CTN-SO-2026-000136",
+      expected_barcode: "CTN-SO-2026-000136",
+    });
+    const c = validateCentralScanPayload(carton);
+    expect(c.ok).toBe(true);
+    if (c.ok) expect(c.payload.order_id).toBe(nonRfc);
+  });
+
+  it("still rejects a malformed order id", () => {
+    const bad = buildDispatchGateScanPayload({
+      order_id: "not-a-uuid",
+      order_number: "SO-2026-000136",
+      barcode_value: "CTN-SO-2026-000136",
+      expected_barcode: "CTN-SO-2026-000136",
+    });
+    expect(validateCentralScanPayload(bad).ok).toBe(false);
+  });
 });
 
 describe("validateCentralScanPayload — malformed / missing identity", () => {
