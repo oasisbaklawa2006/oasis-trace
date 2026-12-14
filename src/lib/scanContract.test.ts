@@ -85,6 +85,12 @@ describe("supportsCentralBarcode", () => {
 });
 
 describe("scanIdempotencyKey", () => {
+  it("canonicalizes mixed-case order UUIDs before composing the key", () => {
+    const order = "abcdefab-1234-4123-8123-abcdefabcdef";
+    const expected = "barcode_app|dispatch_gate|CTN-SO-2026-000136|" + order;
+    expect(scanIdempotencyKey("dispatch_gate", "CTN-SO-2026-000136", order)).toBe(expected);
+    expect(scanIdempotencyKey("dispatch_gate", "ctn-so-2026-000136", " " + order.toUpperCase() + " ")).toBe(expected);
+  });
   it("is stable for same inputs", () => {
     const a = scanIdempotencyKey("dispatch_gate", "CTN-SO-2026-000136", "uuid-1");
     const b = scanIdempotencyKey("dispatch_gate", "ctn-so-2026-000136", "uuid-1");
