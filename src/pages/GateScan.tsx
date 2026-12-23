@@ -4,6 +4,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CentralPayloadPreview } from "@/components/CentralPayloadPreview";
 import { listTable } from "@/lib/data";
+import { reconcileExternalRefs } from "@/lib/externalRefSync";
+import { isCentralSubmitEnabled } from "@/lib/centralSubmit";
+import { supabaseConfigured } from "@/lib/supabase";
 import { classifyCartonBarcode } from "@/lib/scanContract";
 import { processDispatchGateCtnSoScan, type ScanFlowResult, type LegacyGateResult } from "@/lib/scanService";
 import { executeLegacyGateHandoff } from "@/lib/legacyGateHandoff";
@@ -44,7 +47,15 @@ export default function GateScan() {
     setHistory(await listTable<GateScanRow>("ols_gate_scans", { order: "scanned_at", limit: 10 }));
   }
 
-  useEffect(() => { void reload(); }, []);
+  useEffect(() => {
+    void (async () => {
+      if (supabaseConfigured && isCentralSubmitEnabled()) {
+        const sync = await reconcileExternalRefs();
+        if (!sync.ok) setScanError(sync.message);
+      }
+      await reload();
+    })();
+  }, []);
 
   const processScan = useCallback(async (raw: string) => {
     if (processingRef.current) return;
