@@ -20,16 +20,40 @@ is_core_owned_path() {
   esac
 }
 
+# Trace may retire runnable db/*.sql by archiving reference copies under docs/
+# (no DDL authority moves — destination must not remain under db/).
+is_db_sql_archive_rename() {
+  case "$1" in
+    db/*.sql)
+      case "$2" in
+        docs/archive/db-schema/*.sql.reference) return 0 ;;
+      esac
+      ;;
+  esac
+  return 1
+}
+
+# Frozen duplicate of Core-deployed submit-central-scan may be removed from Trace.
+is_stale_submit_central_scan_removal() {
+  [[ "$1" == D ]] || return 1
+  case "$2" in
+    supabase/functions/submit-central-scan/*) return 0 ;;
+  esac
+  return 1
+}
+
 violations=()
 while IFS=$'\t' read -r status path1 path2; do
   [[ -n "$status" ]] || continue
   case "$status" in
     R*|C*)
+      if is_db_sql_archive_rename "$path1" "$path2"; then continue; fi
       if is_core_owned_path "$path1" || is_core_owned_path "$path2"; then
         violations+=("$status $path1 -> $path2")
       fi
       ;;
     *)
+      if is_stale_submit_central_scan_removal "$status" "$path1"; then continue; fi
       if is_core_owned_path "$path1"; then
         violations+=("$status $path1")
       fi
@@ -51,4 +75,4 @@ if ((${#violations[@]})); then
   exit 1
 fi
 
-echo "Core backend authority guard passed: historical Trace backend artifacts are frozen and no Core-owned backend surface changed."
+echo "Core backend authority guard passed: no new Core-owned backend surface; allowed archival retirements only."
