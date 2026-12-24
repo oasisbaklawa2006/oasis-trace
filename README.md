@@ -11,8 +11,10 @@ React · TypeScript · Tailwind · Supabase JS client · Vite
    VITE_SUPABASE_URL=...
    VITE_SUPABASE_ANON_KEY=...
    ```
-2. Apply schema (one time): open Supabase SQL editor and run `db/ols_init.sql`, then `db/ols_printer_settings_column.sql`. Both are **idempotent** and **only touch `ols_`-prefixed objects** — nothing existing is altered, dropped, or renamed.
+2. Database schema and RLS are owned by **oasis-supabase-core** — do not run SQL from this repo against production. Historical reference scripts are archived under `docs/archive/db-schema/` (documentation only).
 3. `npm install && npm run dev`
+
+Production deployments **must** set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`; the app fails closed without them (`AuthGate`).
 
 ## Printing to a real thermal label printer
 
@@ -39,10 +41,9 @@ machine. Don't bind it to `0.0.0.0` on a shared or untrusted machine, since any
 page loaded in that machine's browser can call it.
 
 ## Database safety
-- All new tables use the `ols_` prefix.
-- RLS is enabled on every `ols_` table with simple authenticated-user policies (no recursion, no references to `public.users`).
-- Existing Oasis Central / Catalogue tables are treated as **read-only** via nullable text/uuid references.
-- The app falls back to a local demo store if env vars are missing, so the build never breaks.
+- Canonical `ols_*` schema, RLS, and Edge Functions are maintained in **oasis-supabase-core**.
+- Trace calls Core `trace_*` RPCs for mutations; direct client writes to `ols_*` tables are being removed.
+- Local development may use the in-browser demo store when env vars are unset; **production builds require Supabase configuration**.
 
 ## Portability
 No Lovable Cloud dependency. Works on GitHub, Codex, Cursor, Vercel out of the box.

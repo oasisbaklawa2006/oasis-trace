@@ -9,6 +9,7 @@
 //   - All listTable() calls go through a memoized loader so a single Reports
 //     session does not re-scan the same table for every report kind.
 import { listTable } from "@/lib/data";
+import { addCalendarDays, calendarDateInTimeZone, TRACE_OPERATIONS_TIME_ZONE } from "@/lib/dateMath";
 import type { Report, ReportCellValue } from "@/lib/csvExport";
 import { parseReason } from "@/lib/reprintPolicy";
 import type {
@@ -26,10 +27,12 @@ export const HARD_ROW_CAP = 5000;
 export const DEFAULT_RANGE_DAYS = 7;
 
 export function defaultRange(): DateRange {
-  const to = new Date();
-  const from = new Date(to.getTime() - DEFAULT_RANGE_DAYS * 86_400_000);
-  from.setHours(0, 0, 0, 0);
-  return { from, to };
+  const todayIst = calendarDateInTimeZone(TRACE_OPERATIONS_TIME_ZONE);
+  const fromYmd = addCalendarDays(todayIst, -DEFAULT_RANGE_DAYS);
+  return {
+    from: new Date(`${fromYmd}T00:00:00.000Z`),
+    to: new Date(`${todayIst}T00:00:00.000Z`),
+  };
 }
 
 function effective(r?: DateRange): DateRange {

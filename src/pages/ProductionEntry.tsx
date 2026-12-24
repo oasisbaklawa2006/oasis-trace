@@ -6,8 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { listTable } from "@/lib/data";
-import { createProductionWithAuthoritativeIds } from "@/lib/productionCreate";
-import { num } from "@/lib/numbering";
+import { createProductionThenPrint } from "@/lib/productionSavePrintFlow";
 import { LabelPreview } from "@/components/LabelPreview";
 import { Printer, Save } from "lucide-react";
 import { toast } from "sonner";
@@ -16,13 +15,40 @@ import { useNavigate } from "react-router-dom";
 import type { Department, ProductCache, ProductionLabel } from "@/lib/types";
 import { errorMessage } from "@/lib/utils";
 import { executeGovernedPrintBatch, NO_PHYSICAL_PRINT_NOTE } from "@/lib/governedPrint";
-import { buildProductionLabelPayload } from "@/lib/labelPayloads";
-import { computeBestBefore } from "@/lib/dateMath";
+import { calendarDateInTimeZone, computeBestBefore, TRACE_OPERATIONS_TIME_ZONE } from "@/lib/dateMath";
 import { useOlsSession } from "@/hooks/useOlsSession";
 import { supabaseConfigured } from "@/lib/supabase";
+import {
+  clearFormIntentKey,
+  getOrCreateFormIntentKey,
+  productionIntentScope,
+} from "@/lib/formIntentIdempotency";
+import {
+  clearProductionPendingPrint,
+  loadProductionPendingPrint,
+  saveProductionPendingPrint,
+} from "@/lib/productionPendingPrint";
 
 type PendingPrintRequest = Parameters<typeof executeGovernedPrintBatch>[0][number];
 type SubmitIssue = { kind: "save" | "command"; message: string };
+
+const initialMfgDate = () => calendarDateInTimeZone(TRACE_OPERATIONS_TIME_ZONE);
+
+function createInitialForm() {
+  return {
+    department_id: "",
+    product_id: "",
+    net_weight: "",
+    gross_weight: "",
+    tray_count: "1",
+    mfg_date: initialMfgDate(),
+    shift: "A",
+    shelf_life_days: "90",
+    qc_status: "pending",
+    operator_name: "",
+    remarks: "",
+  };
+}
 
 export default function ProductionEntry() {
   const nav = useNavigate();
@@ -30,17 +56,14 @@ export default function ProductionEntry() {
   const [departments, setDepartments] = useState<Department[]>([]);
   const [products, setProducts] = useState<ProductCache[]>([]);
   const [recent, setRecent] = useState<ProductionLabel[]>([]);
-  const [form, setForm] = useState({
-    department_id: "", product_id: "", batch_no: num.batch(),
-    net_weight: "", gross_weight: "", tray_count: "1",
-    mfg_date: new Date().toISOString().slice(0, 10),
-    shift: "A", shelf_life_days: "90", qc_status: "pending",
-    operator_name: "", remarks: "",
-  });
+  const [form, setForm] = useState(createInitialForm);
   const [lastBatch, setLastBatch] = useState<ProductionLabel[]>([]);
+  const [lastBatchNo, setLastBatchNo] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitIssue, setSubmitIssue] = useState<SubmitIssue | null>(null);
   const [pendingCommandRetries, setPendingCommandRetries] = useState<PendingPrintRequest[]>([]);
+
+  const intentScope = useMemo(() => productionIntentScope(form), [form]);
 
   useEffect(() => {
     void (async () => {
@@ -49,6 +72,17 @@ export default function ProductionEntry() {
       setRecent(await listTable<ProductionLabel>("ols_production_labels", { order: "created_at", limit: 8 }));
     })();
   }, []);
+
+  useEffect(() => {
+    const stored = loadProductionPendingPrint(intentScope);
+    if (!stored?.requests.length) return;
+    setPendingCommandRetries(stored.requests as unknown as PendingPrintRequest[]);
+    setLastBatchNo(stored.batchNo);
+    setSubmitIssue({
+      kind: "command",
+      message: "Batch was saved earlier but label print commands still need a retry after reload.",
+    });
+  }, [intentScope]);
 
   const product = useMemo(() => products.find(p => p.id === form.product_id), [products, form.product_id]);
 
@@ -64,6 +98,36 @@ export default function ProductionEntry() {
       actorId: actorId || undefined,
       actorName: supabaseConfigured ? sessionName : (form.operator_name.trim() || sessionName || undefined),
     };
+  }
+
+  function persistPendingPrint(
+    idempotencyKey: string,
+    batchNo: string,
+    requests: PendingPrintRequest[],
+    message: string,
+  ) {
+    setPendingCommandRetries(requests);
+    saveProductionPendingPrint({
+      intentScope,
+      idempotencyKey,
+      batchNo,
+      requests: requests.map(r => ({
+        surface: "production_label",
+        refId: r.refId,
+        barcodeIdentity: r.barcodeIdentity,
+        payload: r.payload,
+        actorId: r.actorId,
+        actorName: r.actorName,
+      })),
+    });
+    setSubmitIssue({ kind: "command", message });
+  }
+
+  function clearSuccessfulIntent() {
+    clearFormIntentKey("production", intentScope);
+    clearProductionPendingPrint();
+    setPendingCommandRetries([]);
+    setSubmitIssue(null);
   }
 
   async function retryFailedCommands() {
@@ -83,26 +147,27 @@ export default function ProductionEntry() {
         const identities = remaining.map(r => r.barcodeIdentity).join(", ");
         const firstFailure = failures.at(0);
         const firstMessage = firstFailure?.result.ok === false ? firstFailure.result.message : "Unknown command failure";
-        const message = `${failures.length} retry command${failures.length > 1 ? "s" : ""} still failed: ${identities}. ${firstMessage}`;
-        setPendingCommandRetries(remaining);
-        setSubmitIssue({ kind: "command", message });
-        toast.error(`${failures.length} command retr${failures.length > 1 ? "ies" : "y"} failed`, {
-          description: message,
-          duration: Infinity,
-        });
+        const message = `${failures.length} print command${failures.length > 1 ? "s" : ""} still failed: ${identities}. ${firstMessage}`;
+        const stored = loadProductionPendingPrint(intentScope);
+        persistPendingPrint(stored?.idempotencyKey ?? "create-production:retry", lastBatchNo ?? stored?.batchNo ?? "—", remaining, message);
+        toast.error("Saved, print failed", { description: message, duration: Infinity });
         return;
       }
 
-      setPendingCommandRetries([]);
-      setSubmitIssue(null);
-      setForm(f => ({ ...f, batch_no: num.batch() }));
+      clearSuccessfulIntent();
       toast.success("Failed label commands retried successfully", {
         description: NO_PHYSICAL_PRINT_NOTE,
       });
     } catch (err: unknown) {
-      const message = errorMessage(err, "Failed to retry persisted label commands");
-      setSubmitIssue({ kind: "command", message });
-      toast.error(message, { duration: Infinity });
+      const message = errorMessage(err, "Label print failed again after the batch was saved");
+      const stored = loadProductionPendingPrint(intentScope);
+      persistPendingPrint(
+        stored?.idempotencyKey ?? "create-production:retry",
+        lastBatchNo ?? stored?.batchNo ?? "—",
+        pendingCommandRetries,
+        message,
+      );
+      toast.error("Saved, print failed", { description: message, duration: Infinity });
     } finally {
       setIsSubmitting(false);
     }
@@ -110,7 +175,7 @@ export default function ProductionEntry() {
 
   async function generate() {
     if (pendingCommandRetries.length > 0) {
-      toast.error("Retry the failed commands from the saved batch before creating another batch.");
+      toast.error("Use retry for the saved batch — generating again would create a duplicate batch.");
       return;
     }
     if (!form.department_id || !form.product_id || !form.net_weight) {
@@ -139,6 +204,7 @@ export default function ProductionEntry() {
     }
     setIsSubmitting(true);
     setSubmitIssue(null);
+    const idempotencyKey = getOrCreateFormIntentKey("production", intentScope, "create-production");
     try {
       const actor = authenticatedPrintActor();
       const batchInput = {
@@ -169,63 +235,44 @@ export default function ProductionEntry() {
           department: departments.find(d => d.id === form.department_id)?.name,
         },
       }));
-      const idempotencyKey = `create-production:${crypto.randomUUID()}`;
-      const { batch, labels: created } = await createProductionWithAuthoritativeIds(
+
+      const outcome = await createProductionThenPrint({
         batchInput,
         labelInputs,
         idempotencyKey,
-      );
-      const batchNo = batch.batch_no;
-
-      const governedRequests: PendingPrintRequest[] = created.map(label => ({
-        surface: "production_label" as const,
-        refId: label.id,
-        barcodeIdentity: label.label_no,
-        payload: buildProductionLabelPayload({
-          productName: product?.name,
-          sku: product?.sku,
-          batchNo,
+        printContext: {
           mfgDate: form.mfg_date,
           shelfLifeDays: form.shelf_life_days,
           netWeight: form.net_weight,
           grossWeight: form.gross_weight,
-          labelNo: label.label_no,
-        }),
-        actorId: actor.actorId,
-        actorName: actor.actorName,
-      }));
+          productName: product?.name,
+          sku: product?.sku,
+          actorId: actor.actorId,
+          actorName: actor.actorName,
+        },
+      });
 
-      const governedBatch = await executeGovernedPrintBatch(governedRequests);
-      const failures = governedBatch.results
-        .map((result, index) => ({
-          result,
-          identity: created.at(index)?.label_no ?? `item-${index + 1}`,
-          request: governedRequests.at(index),
-        }))
-        .filter(entry => entry.result.ok === false);
-
-      setLastBatch(created);
-      setRecent(await listTable<ProductionLabel>("ols_production_labels", { order: "created_at", limit: 8 }));
-
-      if (failures.length > 0) {
-        const identities = failures.map(f => f.identity).join(", ");
-        const firstFailure = failures.at(0);
-        const firstMessage = firstFailure?.result.ok === false ? firstFailure.result.message : "Unknown command failure";
-        const message = `Labels saved, but ${failures.length} of ${created.length} label commands failed: ${identities}. ${firstMessage}`;
-        setPendingCommandRetries(failures.map(f => f.request).filter((request): request is PendingPrintRequest => Boolean(request)));
-        setSubmitIssue({ kind: "command", message });
-        toast.error(`${failures.length} label command${failures.length > 1 ? "s" : ""} failed`, {
-          description: message,
-          duration: Infinity,
-        });
+      if (outcome.status === "save_failed") {
+        setSubmitIssue({ kind: "save", message: outcome.message });
+        toast.error(outcome.message, { duration: Infinity });
         return;
       }
 
-      setPendingCommandRetries([]);
-      toast.success(`Generated ${created.length} label command${created.length > 1 ? "s" : ""}`, {
+      setLastBatch(outcome.labels);
+      setLastBatchNo(outcome.batchNo);
+      setRecent(await listTable<ProductionLabel>("ols_production_labels", { order: "created_at", limit: 8 }));
+
+      if (outcome.status === "print_failed") {
+        persistPendingPrint(outcome.idempotencyKey, outcome.batchNo, outcome.pendingRequests, outcome.message);
+        toast.error("Saved, print failed", { description: outcome.message, duration: Infinity });
+        return;
+      }
+
+      clearSuccessfulIntent();
+      toast.success(`Generated ${outcome.labels.length} label command${outcome.labels.length > 1 ? "s" : ""}`, {
         description: `${NO_PHYSICAL_PRINT_NOTE} Stock inward created automatically.`,
       });
-      setForm(f => ({ ...f, batch_no: num.batch() }));
+      setForm(createInitialForm());
     } catch (err: unknown) {
       const msg = errorMessage(err, "Failed to save production labels");
       setSubmitIssue({ kind: "save", message: msg });
@@ -235,12 +282,14 @@ export default function ProductionEntry() {
     }
   }
 
+  const previewBatchNo = lastBatch[0]?.batch_no ?? lastBatchNo ?? "assigned on save";
+
   return (
     <div>
       <PageHeader
         eyebrow="Production"
         title="Production Entry & Origin Label"
-        description="Every tray gets a unique production label — the root of all traceability."
+        description="Every tray gets a unique production label — the root of all traceability. Batch numbers are assigned by Core when the batch is saved."
         actions={<Button variant="ghost" onClick={() => nav("/cartons")}>Go to Cartonization →</Button>}
       />
 
@@ -263,7 +312,6 @@ export default function ProductionEntry() {
                 <SelectContent>{products.map(p => <SelectItem key={p.id} value={p.id}>{p.name} — {p.sku}</SelectItem>)}</SelectContent>
               </Select>
             </Field>
-            <Field label="Batch number"><Input value={form.batch_no} onChange={e => update("batch_no", e.target.value)} className="font-mono" /></Field>
             <Field label="Tray / box count"><Input type="number" min={1} value={form.tray_count} onChange={e => update("tray_count", e.target.value)} /></Field>
             <Field label="Net weight (kg)"><Input type="number" step="0.01" value={form.net_weight} onChange={e => update("net_weight", e.target.value)} /></Field>
             <Field label="Gross weight (kg)"><Input type="number" step="0.01" value={form.gross_weight} onChange={e => update("gross_weight", e.target.value)} /></Field>
@@ -294,13 +342,13 @@ export default function ProductionEntry() {
             >
               <Save size={16} className="mr-1.5" />
               {pendingCommandRetries.length > 0
-                ? `Retry ${pendingCommandRetries.length} Failed Command${pendingCommandRetries.length > 1 ? "s" : ""}`
+                ? `Retry ${pendingCommandRetries.length} print command${pendingCommandRetries.length > 1 ? "s" : ""}`
                 : "Generate Label Commands"}
             </Button>
           </div>
           {submitIssue && (
             <div className="mt-3 rounded-md border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive">
-              <strong>{submitIssue.kind === "save" ? "Save failed:" : "Label command failure:"}</strong> {submitIssue.message}
+              <strong>{submitIssue.kind === "save" ? "Save failed:" : "Saved, print failed:"}</strong> {submitIssue.message}
             </div>
           )}
         </div>
@@ -313,7 +361,7 @@ export default function ProductionEntry() {
               eyebrow="Production · 75 × 50 mm"
               title={product?.name || "Cashew Pyramid Baklawa"}
               lines={[
-                `SKU ${product?.sku || "CPB-5000"}  Batch ${form.batch_no}`,
+                `SKU ${product?.sku || "CPB-5000"}  Batch ${previewBatchNo}`,
                 `MFG ${form.mfg_date}  Shelf ${form.shelf_life_days}d`,
                 `Net ${form.net_weight || "—"} kg  Gross ${form.gross_weight || "—"} kg`,
               ]}

@@ -12,8 +12,9 @@ import { Download, Printer, FileText, BarChart3, AlertTriangle } from "lucide-re
 import { toast } from "sonner";
 import { EmptyState } from "@/components/EmptyState";
 import { errorMessage } from "@/lib/utils";
+import { calendarDateInTimeZone, TRACE_OPERATIONS_TIME_ZONE } from "@/lib/dateMath";
 
-const ymd = (d: Date) => d.toISOString().slice(0, 10);
+const ymd = (d: Date) => calendarDateInTimeZone(TRACE_OPERATIONS_TIME_ZONE, d);
 
 export default function Reports() {
   const [key, setKey] = useState<ReportKey>("dispatch");

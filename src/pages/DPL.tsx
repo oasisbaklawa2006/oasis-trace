@@ -16,6 +16,7 @@ import { rollupBySku } from "@/lib/piRollup";
 import { resolveDplMemberCartons } from "@/lib/dplMembership";
 import { traceMutations } from "@/lib/traceMutations";
 import { validateDplHandoffBoundary } from "@/lib/packingContract";
+import { clearFormIntentKey, dplIntentScope, getOrCreateFormIntentKey } from "@/lib/formIntentIdempotency";
 
 export default function DPL() {
   const [orders, setOrders] = useState<OrderCache[]>([]);
@@ -73,6 +74,9 @@ export default function DPL() {
       // dpl_no is randomly generated (numbering.ts) and can collide under
       // concurrent multi-terminal use — retry with a fresh id on a
       // confirmed unique-constraint violation, bounded.
+      const cartonIds = cartonsForOrder.map(c => c.id);
+      const intentScope = dplIntentScope(orderRef, cartonIds);
+      const idempotencyKey = getOrCreateFormIntentKey("dpl", intentScope, "create-dpl");
       const dplNo = await productionNum.dpl();
       const result = await traceMutations.createDpl({
         dpl_no: dplNo,
@@ -84,7 +88,7 @@ export default function DPL() {
         total_gross: totals.gross,
         total_net: totals.net,
         status: "open",
-      }, cartonsForOrder.map(c => c.id), `create-dpl:${dplNo}`);
+      }, cartonIds, idempotencyKey);
       const { dpl, links: newLinks } = result;
       setDplCartons(prev => [...prev, ...newLinks]);
       setDpls(await listTable<DplDocument>("ols_dpl_documents", { order: "created_at" }));
@@ -93,6 +97,7 @@ export default function DPL() {
       // dplCartons state, which the next render hasn't committed yet.
       setActive(dpl);
       setActiveCartons(cartonsForOrder);
+      clearFormIntentKey("dpl", intentScope);
       toast.success(`DPL ${dpl.dpl_no} created with ${cartonsForOrder.length} cartons`);
     } catch (err: unknown) {
       const msg = errorMessage(err, "Failed to generate DPL");
