@@ -30,9 +30,12 @@ const fill = () => {
   fireEvent.change(department, { target: { value: "d1" } });
   fireEvent.change(product, { target: { value: "p1" } });
 };
-const remarks = () => {
-  const el = document.querySelector("textarea");
-  if (!(el instanceof HTMLTextAreaElement)) throw new Error("remarks textarea not found");
+const getRemarksTextarea = () => {
+  const textareas = screen.getAllByRole("textbox").filter(
+    (el): el is HTMLTextAreaElement => el instanceof HTMLTextAreaElement,
+  );
+  const el = textareas.at(0);
+  if (!el) throw new Error("remarks textarea not found");
   return el;
 };
 const press = async (name: RegExp) => {
@@ -103,7 +106,7 @@ describe("ProductionEntry idempotency key", () => {
     mocks.create.mockRejectedValueOnce(new Error("network"));
     await mount(); fill(); await press(GENERATE);
     await screen.findByText("Save failed:");
-    fireEvent.change(remarks(), { target: { value: "edited" } });
+    fireEvent.change(getRemarksTextarea(), { target: { value: "edited" } });
     await press(GENERATE); await called(mocks.create, 2);
     expect(keyAt(1)).toBe(keyAt(0));
   });
@@ -111,7 +114,7 @@ describe("ProductionEntry idempotency key", () => {
   it("is reused with the same payload after a reload", async () => {
     mocks.create.mockRejectedValueOnce(new Error("network"));
     await mount(); fill();
-    fireEvent.change(remarks(), { target: { value: "night run" } });
+    fireEvent.change(getRemarksTextarea(), { target: { value: "night run" } });
     await press(GENERATE); await screen.findByText("Save failed:");
     await reload();
     await press(GENERATE); await called(mocks.create, 2);
