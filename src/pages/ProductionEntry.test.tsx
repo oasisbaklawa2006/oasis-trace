@@ -30,16 +30,31 @@ const fill = () => {
   fireEvent.change(department, { target: { value: "d1" } });
   fireEvent.change(product, { target: { value: "p1" } });
 };
-const remarks = () => document.querySelector("textarea")!;
+const remarks = () => {
+  const el = document.querySelector("textarea");
+  if (!(el instanceof HTMLTextAreaElement)) throw new Error("remarks textarea not found");
+  return el;
+};
 const press = async (name: RegExp) => {
   const button = await screen.findByRole("button", { name });
   await waitFor(() => expect(button).not.toBeDisabled());
   fireEvent.click(button);
 };
 const called = (fn: ReturnType<typeof vi.fn>, times: number) => waitFor(() => expect(fn).toHaveBeenCalledTimes(times));
-const [GENERATE, RETRY, NEW_BATCH] = [/Generate Label/, /Retry 1 print/, /Start new batch/];
-const key = (call: number) => mocks.create.mock.calls[call][2];
-const payload = (call: number) => mocks.create.mock.calls[call].slice(0, 2);
+const GENERATE = /Generate Label/;
+const RETRY = /Retry 1 print/;
+const NEW_BATCH = /Start new batch/;
+const createCallAt = (callIndex: number) => {
+  const row = mocks.create.mock.calls.at(callIndex);
+  if (!row) throw new Error(`expected createProduction call at index ${callIndex}`);
+  return row;
+};
+const keyAt = (callIndex: number) => {
+  const idempotencyKey = createCallAt(callIndex)[2];
+  if (typeof idempotencyKey !== "string") throw new Error("expected idempotency key string");
+  return idempotencyKey;
+};
+const payloadAt = (callIndex: number) => createCallAt(callIndex).slice(0, 2);
 
 beforeEach(() => {
   localStorage.clear();
@@ -71,7 +86,7 @@ describe("ProductionEntry save then print", () => {
     await mount(); fill(); await press(GENERATE);
     await press(NEW_BATCH);
     fill(); await press(GENERATE); await called(mocks.create, 2);
-    expect(key(1)).not.toBe(key(0));
+    expect(keyAt(1)).not.toBe(keyAt(0));
   });
 
   it("does not create a second batch when resubmitting after a successful print retry", async () => {
@@ -90,7 +105,7 @@ describe("ProductionEntry idempotency key", () => {
     await screen.findByText("Save failed:");
     fireEvent.change(remarks(), { target: { value: "edited" } });
     await press(GENERATE); await called(mocks.create, 2);
-    expect(key(1)).toBe(key(0));
+    expect(keyAt(1)).toBe(keyAt(0));
   });
 
   it("is reused with the same payload after a reload", async () => {
@@ -100,8 +115,8 @@ describe("ProductionEntry idempotency key", () => {
     await press(GENERATE); await screen.findByText("Save failed:");
     await reload();
     await press(GENERATE); await called(mocks.create, 2);
-    expect(key(1)).toBe(key(0));
-    expect(payload(1)).toEqual(payload(0));
+    expect(keyAt(1)).toBe(keyAt(0));
+    expect(payloadAt(1)).toEqual(payloadAt(0));
   });
 
   it("explains a Core key conflict and offers a new batch", async () => {
