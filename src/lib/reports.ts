@@ -9,6 +9,7 @@
 //   - All listTable() calls go through a memoized loader so a single Reports
 //     session does not re-scan the same table for every report kind.
 import { listTable } from "@/lib/data";
+import { addCalendarDays, calendarDateInTimeZone, TRACE_OPERATIONS_TIME_ZONE } from "@/lib/dateMath";
 import type { Report, ReportCellValue } from "@/lib/csvExport";
 import { parseReason } from "@/lib/reprintPolicy";
 import type {
@@ -26,10 +27,12 @@ export const HARD_ROW_CAP = 5000;
 export const DEFAULT_RANGE_DAYS = 7;
 
 export function defaultRange(): DateRange {
-  const to = new Date();
-  const from = new Date(to.getTime() - DEFAULT_RANGE_DAYS * 86_400_000);
-  from.setHours(0, 0, 0, 0);
-  return { from, to };
+  const todayIst = calendarDateInTimeZone(TRACE_OPERATIONS_TIME_ZONE);
+  const fromYmd = addCalendarDays(todayIst, -DEFAULT_RANGE_DAYS);
+  return {
+    from: new Date(`${fromYmd}T00:00:00.000Z`),
+    to: new Date(`${todayIst}T00:00:00.000Z`),
+  };
 }
 
 function effective(r?: DateRange): DateRange {
@@ -37,12 +40,15 @@ function effective(r?: DateRange): DateRange {
   return defaultRange();
 }
 
+// Range bounds and records are compared as Asia/Kolkata calendar days, inclusive.
 function inRange(d: string | undefined | null, r?: DateRange) {
   if (!r || (!r.from && !r.to)) return true;
   if (!d) return false;
-  const t = new Date(d).getTime();
-  if (r.from && t < r.from.getTime()) return false;
-  if (r.to && t > r.to.getTime() + 86_400_000) return false;
+  const instant = new Date(d);
+  if (Number.isNaN(instant.getTime())) return true;
+  const day = calendarDateInTimeZone(TRACE_OPERATIONS_TIME_ZONE, instant);
+  if (r.from && day < calendarDateInTimeZone(TRACE_OPERATIONS_TIME_ZONE, r.from)) return false;
+  if (r.to && day > calendarDateInTimeZone(TRACE_OPERATIONS_TIME_ZONE, r.to)) return false;
   return true;
 }
 const stamp = () => new Date().toLocaleString();

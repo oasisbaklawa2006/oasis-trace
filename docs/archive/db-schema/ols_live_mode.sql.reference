@@ -1,3 +1,8 @@
+-- ARCHIVED REFERENCE ONLY — DO NOT EXECUTE IN SUPABASE
+-- Canonical schema, RLS, and migrations live in oasis-supabase-core.
+-- Running these scripts can reopen client write access or weaken production policies.
+-- Historical Trace repo copy for documentation; not an installation path.
+
 -- =====================================================================
 -- OASIS LABEL STUDIO — LIVE MODE policy add-on (additive, idempotent)
 -- Run AFTER db/ols_init.sql. Adds policies that let the publishable anon

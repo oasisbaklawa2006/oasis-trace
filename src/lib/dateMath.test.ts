@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { computeBestBefore } from "./dateMath";
+import { calendarDateInTimeZone, computeBestBefore, TRACE_OPERATIONS_TIME_ZONE } from "./dateMath";
 
 describe("computeBestBefore", () => {
   it("adds shelf-life days to a control date with no DST transition", () => {
@@ -18,5 +18,19 @@ describe("computeBestBefore", () => {
 
   it("handles a zero shelf life as a no-op", () => {
     expect(computeBestBefore("2026-06-15", 0)).toBe("2026-06-15");
+  });
+});
+
+describe("calendarDateInTimeZone (Asia/Kolkata)", () => {
+  it("uses the IST calendar date at 00:30 IST even when UTC is still the previous day", () => {
+    // 2026-12-23T19:00:00.000Z === 2026-12-24 00:30 IST
+    const instant = new Date("2026-12-23T19:00:00.000Z");
+    expect(calendarDateInTimeZone(TRACE_OPERATIONS_TIME_ZONE, instant)).toBe("2026-12-24");
+  });
+
+  it("stays on the prior IST date just before midnight IST", () => {
+    // 2026-12-23T18:29:59.000Z === 2026-12-23 23:59:59 IST
+    const instant = new Date("2026-12-23T18:29:59.000Z");
+    expect(calendarDateInTimeZone(TRACE_OPERATIONS_TIME_ZONE, instant)).toBe("2026-12-23");
   });
 });
