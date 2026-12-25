@@ -1,58 +1,32 @@
-/** Stable idempotency keys for Trace form submits — survives retry and page reload. */
+/**
+ * DPL submit intent. Core fingerprints the whole payload, including dpl_no and
+ * carton order, so a retry must resend exactly what was sent the first time.
+ */
 
-const STORAGE_PREFIX = "ols_form_intent_v1";
+const STORAGE_PREFIX = "ols_form_intent_v1:dpl";
 
-export type FormIntentKind = "production" | "dpl";
-
-function intentStorageKey(kind: FormIntentKind, scope: string): string {
-  return `${STORAGE_PREFIX}:${kind}:${scope}`;
-}
-
-export function getOrCreateFormIntentKey(
-  kind: FormIntentKind,
-  scope: string,
-  rpcPrefix: "create-production" | "create-dpl",
-): string {
-  const fullKey = intentStorageKey(kind, scope);
-  if (typeof localStorage === "undefined") {
-    return `${rpcPrefix}:${crypto.randomUUID()}`;
-  }
-  const existing = localStorage.getItem(fullKey);
-  if (existing) return existing;
-  const created = `${rpcPrefix}:${crypto.randomUUID()}`;
-  localStorage.setItem(fullKey, created);
-  return created;
-}
-
-export function clearFormIntentKey(kind: FormIntentKind, scope: string): void {
-  if (typeof localStorage === "undefined") return;
-  localStorage.removeItem(intentStorageKey(kind, scope));
-}
-
-export function productionIntentScope(input: {
-  department_id: string;
-  product_id: string;
-  tray_count: string;
-  mfg_date: string;
-  shift: string;
-  net_weight: string;
-  gross_weight: string;
-  shelf_life_days: string;
-  qc_status: string;
-}): string {
-  return [
-    input.department_id,
-    input.product_id,
-    input.tray_count,
-    input.mfg_date,
-    input.shift,
-    input.net_weight,
-    input.gross_weight,
-    input.shelf_life_days,
-    input.qc_status,
-  ].join("\0");
+export interface DplIntent {
+  idempotencyKey: string;
+  input: Record<string, unknown>;
+  cartonIds: string[];
 }
 
 export function dplIntentScope(orderRef: string, cartonIds: string[]): string {
   return `${orderRef}\0${[...cartonIds].sort().join(",")}`;
+}
+
+export function loadDplIntent(scope: string): DplIntent | null {
+  try {
+    return JSON.parse(localStorage.getItem(`${STORAGE_PREFIX}:${scope}`) ?? "null") as DplIntent | null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveDplIntent(scope: string, intent: DplIntent): void {
+  localStorage.setItem(`${STORAGE_PREFIX}:${scope}`, JSON.stringify(intent));
+}
+
+export function clearDplIntent(scope: string): void {
+  localStorage.removeItem(`${STORAGE_PREFIX}:${scope}`);
 }

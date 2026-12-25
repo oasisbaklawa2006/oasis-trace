@@ -40,12 +40,15 @@ function effective(r?: DateRange): DateRange {
   return defaultRange();
 }
 
+// Range bounds and records are compared as Asia/Kolkata calendar days, inclusive.
 function inRange(d: string | undefined | null, r?: DateRange) {
   if (!r || (!r.from && !r.to)) return true;
   if (!d) return false;
-  const t = new Date(d).getTime();
-  if (r.from && t < r.from.getTime()) return false;
-  if (r.to && t > r.to.getTime() + 86_400_000) return false;
+  const instant = new Date(d);
+  if (Number.isNaN(instant.getTime())) return true;
+  const day = calendarDateInTimeZone(TRACE_OPERATIONS_TIME_ZONE, instant);
+  if (r.from && day < calendarDateInTimeZone(TRACE_OPERATIONS_TIME_ZONE, r.from)) return false;
+  if (r.to && day > calendarDateInTimeZone(TRACE_OPERATIONS_TIME_ZONE, r.to)) return false;
   return true;
 }
 const stamp = () => new Date().toLocaleString();

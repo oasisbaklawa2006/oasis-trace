@@ -16,7 +16,7 @@ import { rollupBySku } from "@/lib/piRollup";
 import { resolveDplMemberCartons } from "@/lib/dplMembership";
 import { traceMutations } from "@/lib/traceMutations";
 import { validateDplHandoffBoundary } from "@/lib/packingContract";
-import { clearFormIntentKey, dplIntentScope, getOrCreateFormIntentKey } from "@/lib/formIntentIdempotency";
+import { clearDplIntent, dplIntentScope, loadDplIntent, saveDplIntent } from "@/lib/formIntentIdempotency";
 
 export default function DPL() {
   const [orders, setOrders] = useState<OrderCache[]>([]);
@@ -71,24 +71,35 @@ export default function DPL() {
         gross: acc.gross + (c.gross_weight || 0),
         net: acc.net + (c.net_weight || 0),
       }), { gross: 0, net: 0 });
-      // dpl_no is randomly generated (numbering.ts) and can collide under
-      // concurrent multi-terminal use — retry with a fresh id on a
-      // confirmed unique-constraint violation, bounded.
+      // A retry resends the stored payload unchanged: Core rejects the same key
+      // with a different dpl_no or carton order.
       const cartonIds = cartonsForOrder.map(c => c.id);
       const intentScope = dplIntentScope(orderRef, cartonIds);
-      const idempotencyKey = getOrCreateFormIntentKey("dpl", intentScope, "create-dpl");
-      const dplNo = await productionNum.dpl();
-      const result = await traceMutations.createDpl({
-        dpl_no: dplNo,
-        order_ref: orderRef,
-        customer_name: order?.customer_name,
-        destination: order?.destination,
-        transport_mode: order?.transport_mode,
-        total_cartons: cartonsForOrder.length,
-        total_gross: totals.gross,
-        total_net: totals.net,
-        status: "open",
-      }, cartonIds, idempotencyKey);
+      let intent = loadDplIntent(intentScope);
+      if (!intent) {
+        intent = {
+          idempotencyKey: `create-dpl:${crypto.randomUUID()}`,
+          cartonIds,
+          input: {
+            dpl_no: await productionNum.dpl(),
+            order_ref: orderRef,
+            customer_name: order?.customer_name,
+            destination: order?.destination,
+            transport_mode: order?.transport_mode,
+            total_cartons: cartonsForOrder.length,
+            total_gross: totals.gross,
+            total_net: totals.net,
+            status: "open",
+          },
+        };
+        saveDplIntent(intentScope, intent);
+      }
+      const result = await traceMutations.createDpl(intent.input, intent.cartonIds, intent.idempotencyKey)
+        .catch((err: unknown) => {
+          // A taken dpl_no was never committed for us; the next attempt needs a new one.
+          if (/duplicate key|unique constraint/i.test(errorMessage(err))) clearDplIntent(intentScope);
+          throw err;
+        });
       const { dpl, links: newLinks } = result;
       setDplCartons(prev => [...prev, ...newLinks]);
       setDpls(await listTable<DplDocument>("ols_dpl_documents", { order: "created_at" }));
@@ -97,7 +108,7 @@ export default function DPL() {
       // dplCartons state, which the next render hasn't committed yet.
       setActive(dpl);
       setActiveCartons(cartonsForOrder);
-      clearFormIntentKey("dpl", intentScope);
+      clearDplIntent(intentScope);
       toast.success(`DPL ${dpl.dpl_no} created with ${cartonsForOrder.length} cartons`);
     } catch (err: unknown) {
       const msg = errorMessage(err, "Failed to generate DPL");

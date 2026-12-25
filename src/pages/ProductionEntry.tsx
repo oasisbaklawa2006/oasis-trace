@@ -19,17 +19,12 @@ import { calendarDateInTimeZone, computeBestBefore, TRACE_OPERATIONS_TIME_ZONE }
 import { useOlsSession } from "@/hooks/useOlsSession";
 import { supabaseConfigured } from "@/lib/supabase";
 import {
-  clearFormIntentKey,
-  getOrCreateFormIntentKey,
-  productionIntentScope,
-} from "@/lib/formIntentIdempotency";
-import {
-  clearProductionPendingPrint,
-  loadProductionPendingPrint,
-  saveProductionPendingPrint,
-} from "@/lib/productionPendingPrint";
+  clearProductionDraft,
+  loadProductionDraft,
+  saveProductionDraft,
+  type PendingPrintRequest,
+} from "@/lib/productionDraft";
 
-type PendingPrintRequest = Parameters<typeof executeGovernedPrintBatch>[0][number];
 type SubmitIssue = { kind: "save" | "command"; message: string };
 
 const initialMfgDate = () => calendarDateInTimeZone(TRACE_OPERATIONS_TIME_ZONE);
@@ -56,14 +51,18 @@ export default function ProductionEntry() {
   const [departments, setDepartments] = useState<Department[]>([]);
   const [products, setProducts] = useState<ProductCache[]>([]);
   const [recent, setRecent] = useState<ProductionLabel[]>([]);
-  const [form, setForm] = useState(createInitialForm);
+  const [restored] = useState(() => loadProductionDraft<ReturnType<typeof createInitialForm>>());
+  const [form, setForm] = useState(() => restored?.form ?? createInitialForm());
   const [lastBatch, setLastBatch] = useState<ProductionLabel[]>([]);
-  const [lastBatchNo, setLastBatchNo] = useState<string | null>(null);
+  const [lastBatchNo, setLastBatchNo] = useState<string | null>(restored?.pendingPrint?.batchNo ?? null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [submitIssue, setSubmitIssue] = useState<SubmitIssue | null>(null);
-  const [pendingCommandRetries, setPendingCommandRetries] = useState<PendingPrintRequest[]>([]);
-
-  const intentScope = useMemo(() => productionIntentScope(form), [form]);
+  const [submitIssue, setSubmitIssue] = useState<SubmitIssue | null>(() => {
+    if (!restored) return null;
+    return restored.pendingPrint
+      ? { kind: "command", message: `Batch ${restored.pendingPrint.batchNo} is saved; its label print commands still need a retry.` }
+      : { kind: "save", message: "The last save was not confirmed. The entry is restored; submitting it again cannot create a second batch." };
+  });
+  const [pendingCommandRetries, setPendingCommandRetries] = useState<PendingPrintRequest[]>(restored?.pendingPrint?.requests ?? []);
 
   useEffect(() => {
     void (async () => {
@@ -72,17 +71,6 @@ export default function ProductionEntry() {
       setRecent(await listTable<ProductionLabel>("ols_production_labels", { order: "created_at", limit: 8 }));
     })();
   }, []);
-
-  useEffect(() => {
-    const stored = loadProductionPendingPrint(intentScope);
-    if (!stored?.requests.length) return;
-    setPendingCommandRetries(stored.requests as unknown as PendingPrintRequest[]);
-    setLastBatchNo(stored.batchNo);
-    setSubmitIssue({
-      kind: "command",
-      message: "Batch was saved earlier but label print commands still need a retry after reload.",
-    });
-  }, [intentScope]);
 
   const product = useMemo(() => products.find(p => p.id === form.product_id), [products, form.product_id]);
 
@@ -100,33 +88,19 @@ export default function ProductionEntry() {
     };
   }
 
-  function persistPendingPrint(
-    idempotencyKey: string,
-    batchNo: string,
-    requests: PendingPrintRequest[],
-    message: string,
-  ) {
+  function persistPendingPrint(batchNo: string, requests: PendingPrintRequest[], message: string) {
     setPendingCommandRetries(requests);
-    saveProductionPendingPrint({
-      intentScope,
-      idempotencyKey,
-      batchNo,
-      requests: requests.map(r => ({
-        surface: "production_label",
-        refId: r.refId,
-        barcodeIdentity: r.barcodeIdentity,
-        payload: r.payload,
-        actorId: r.actorId,
-        actorName: r.actorName,
-      })),
-    });
+    const draft = loadProductionDraft();
+    if (draft) saveProductionDraft({ ...draft, pendingPrint: { batchNo, requests } });
     setSubmitIssue({ kind: "command", message });
   }
 
-  function clearSuccessfulIntent() {
-    clearFormIntentKey("production", intentScope);
-    clearProductionPendingPrint();
+  function startNewBatch() {
+    clearProductionDraft();
+    setForm(createInitialForm());
     setPendingCommandRetries([]);
+    setLastBatch([]);
+    setLastBatchNo(null);
     setSubmitIssue(null);
   }
 
@@ -148,25 +122,18 @@ export default function ProductionEntry() {
         const firstFailure = failures.at(0);
         const firstMessage = firstFailure?.result.ok === false ? firstFailure.result.message : "Unknown command failure";
         const message = `${failures.length} print command${failures.length > 1 ? "s" : ""} still failed: ${identities}. ${firstMessage}`;
-        const stored = loadProductionPendingPrint(intentScope);
-        persistPendingPrint(stored?.idempotencyKey ?? "create-production:retry", lastBatchNo ?? stored?.batchNo ?? "—", remaining, message);
+        persistPendingPrint(lastBatchNo ?? "—", remaining, message);
         toast.error("Saved, print failed", { description: message, duration: Infinity });
         return;
       }
 
-      clearSuccessfulIntent();
+      startNewBatch();
       toast.success("Failed label commands retried successfully", {
         description: NO_PHYSICAL_PRINT_NOTE,
       });
     } catch (err: unknown) {
       const message = errorMessage(err, "Label print failed again after the batch was saved");
-      const stored = loadProductionPendingPrint(intentScope);
-      persistPendingPrint(
-        stored?.idempotencyKey ?? "create-production:retry",
-        lastBatchNo ?? stored?.batchNo ?? "—",
-        pendingCommandRetries,
-        message,
-      );
+      persistPendingPrint(lastBatchNo ?? "—", pendingCommandRetries, message);
       toast.error("Saved, print failed", { description: message, duration: Infinity });
     } finally {
       setIsSubmitting(false);
@@ -204,7 +171,8 @@ export default function ProductionEntry() {
     }
     setIsSubmitting(true);
     setSubmitIssue(null);
-    const idempotencyKey = getOrCreateFormIntentKey("production", intentScope, "create-production");
+    const idempotencyKey = loadProductionDraft()?.idempotencyKey ?? `create-production:${crypto.randomUUID()}`;
+    saveProductionDraft({ form, idempotencyKey });
     try {
       const actor = authenticatedPrintActor();
       const batchInput = {
@@ -253,26 +221,29 @@ export default function ProductionEntry() {
       });
 
       if (outcome.status === "save_failed") {
-        setSubmitIssue({ kind: "save", message: outcome.message });
-        toast.error(outcome.message, { duration: Infinity });
+        const message = outcome.message.includes("IDEMPOTENCY_KEY_CONFLICT")
+          ? "An earlier version of this entry was already saved. Check the recent labels, then start a new batch."
+          : outcome.message;
+        setSubmitIssue({ kind: "save", message });
+        toast.error(message, { duration: Infinity });
         return;
       }
 
+      // Record the print outcome before any further await, so a failed refresh
+      // or a reload cannot lose it.
       setLastBatch(outcome.labels);
       setLastBatchNo(outcome.batchNo);
-      setRecent(await listTable<ProductionLabel>("ols_production_labels", { order: "created_at", limit: 8 }));
-
       if (outcome.status === "print_failed") {
-        persistPendingPrint(outcome.idempotencyKey, outcome.batchNo, outcome.pendingRequests, outcome.message);
+        persistPendingPrint(outcome.batchNo, outcome.pendingRequests, outcome.message);
         toast.error("Saved, print failed", { description: outcome.message, duration: Infinity });
-        return;
+      } else {
+        clearProductionDraft();
+        setForm(createInitialForm());
+        toast.success(`Generated ${outcome.labels.length} label command${outcome.labels.length > 1 ? "s" : ""}`, {
+          description: `${NO_PHYSICAL_PRINT_NOTE} Stock inward created automatically.`,
+        });
       }
-
-      clearSuccessfulIntent();
-      toast.success(`Generated ${outcome.labels.length} label command${outcome.labels.length > 1 ? "s" : ""}`, {
-        description: `${NO_PHYSICAL_PRINT_NOTE} Stock inward created automatically.`,
-      });
-      setForm(createInitialForm());
+      setRecent(await listTable<ProductionLabel>("ols_production_labels", { order: "created_at", limit: 8 }));
     } catch (err: unknown) {
       const msg = errorMessage(err, "Failed to save production labels");
       setSubmitIssue({ kind: "save", message: msg });
@@ -345,6 +316,9 @@ export default function ProductionEntry() {
                 ? `Retry ${pendingCommandRetries.length} print command${pendingCommandRetries.length > 1 ? "s" : ""}`
                 : "Generate Label Commands"}
             </Button>
+            {submitIssue && (
+              <Button variant="outline" onClick={startNewBatch} disabled={isSubmitting}>Start new batch</Button>
+            )}
           </div>
           {submitIssue && (
             <div className="mt-3 rounded-md border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive">
