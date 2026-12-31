@@ -4,6 +4,7 @@
 // to local demo data. Demo storage is available only when Supabase is explicitly
 // not configured. Adds: timeout, retry-on-network, friendly duplicate handling,
 // online/offline detection.
+import { liveInsert, liveUpdate } from "@/lib/liveWrites";
 import { supabase, supabaseConfigured } from "./supabase";
 import { demo } from "./demoStore";
 import { errorMessage } from "./utils";
@@ -202,9 +203,12 @@ export async function countTable(table: string, filters?: CountFilter | CountFil
 
 export async function insertRow<T = unknown>(table: string, row: object): Promise<T> {
   if (supabaseConfigured && supabase) {
+    const call = liveInsert(table, row);
     try {
       const data = await withRetry(async () => {
-        const { data, error } = await withTimeout(supabase!.from(table).insert(row).select().single());
+        const { data, error } = await withTimeout(
+          call ? supabase!.rpc(call.fn, call.args) : supabase!.from(table).insert(row).select().single(),
+        );
         if (error) throw error;
         return data as T;
       });
@@ -234,9 +238,12 @@ export async function insertRow<T = unknown>(table: string, row: object): Promis
 
 export async function updateRow<T = unknown>(table: string, id: string, patch: object): Promise<T | undefined> {
   if (supabaseConfigured && supabase) {
+    const call = liveUpdate(table, id, patch);
     try {
       const data = await withRetry(async () => {
-        const { data, error } = await withTimeout(supabase!.from(table).update(patch).eq("id", id).select().single());
+        const { data, error } = await withTimeout(
+          call ? supabase!.rpc(call.fn, call.args) : supabase!.from(table).update(patch).eq("id", id).select().single(),
+        );
         if (error) throw error;
         return data as T;
       });
