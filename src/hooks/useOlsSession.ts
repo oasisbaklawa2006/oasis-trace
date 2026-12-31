@@ -7,7 +7,9 @@ export function useOlsSession() {
   const { session, ready } = useAuthSession();
   const [, setLoaded] = useState<string>();
   useEffect(() => {
-    void ensureRoles(session).then(() => setLoaded(session?.user?.id));
+    void ensureRoles(session).then(() => {
+      setLoaded(session?.user?.id);
+    });
   }, [session]);
   return {
     session,
