@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { listTable } from "@/lib/data";
+import { listTable, refreshReferenceCache } from "@/lib/data";
 import { createProductionWithAuthoritativeIds } from "@/lib/productionCreate";
 import { num } from "@/lib/numbering";
 import { LabelPreview } from "@/components/LabelPreview";
@@ -45,6 +45,7 @@ export default function ProductionEntry() {
   useEffect(() => {
     void (async () => {
       setDepartments(await listTable<Department>("ols_departments"));
+      await refreshReferenceCache();
       setProducts(await listTable<ProductCache>("ols_products_cache"));
       setRecent(await listTable<ProductionLabel>("ols_production_labels", { order: "created_at", limit: 8 }));
     })();

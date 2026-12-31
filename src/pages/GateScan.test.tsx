@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { submitWithOfflineRetry } from "@/lib/scanSubmitQueue";
 import GateScan from "./GateScan";
 
-vi.mock("@/lib/data", () => ({ listTable: vi.fn(async () => []) }));
+vi.mock("@/lib/data", () => ({ listTable: vi.fn(async () => []), refreshReferenceCache: vi.fn(async () => {}) }));
 vi.mock("@/hooks/useOlsSession", () => ({ useOlsSession: () => ({ session: { user: { id: "operator" } }, canSubmitCentral: true }) }));
 vi.mock("@/lib/scanService", () => ({
   processDispatchGateCtnSoScan: vi.fn(async () => ({

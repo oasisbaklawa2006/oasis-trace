@@ -3,7 +3,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CentralPayloadPreview } from "@/components/CentralPayloadPreview";
-import { listTable } from "@/lib/data";
+import { listTable, refreshReferenceCache } from "@/lib/data";
 import { classifyCartonBarcode } from "@/lib/scanContract";
 import { processDispatchGateCtnSoScan, type ScanFlowResult, type LegacyGateResult } from "@/lib/scanService";
 import { executeLegacyGateHandoff } from "@/lib/legacyGateHandoff";
@@ -40,6 +40,7 @@ export default function GateScan() {
     setLabels(await listTable<ShippingLabelRow>("ols_shipping_labels"));
     setCartons(await listTable<Carton>("ols_cartons"));
     setPis(await listTable<FinancePi>("ols_finance_pi"));
+    await refreshReferenceCache();
     setOrders(await listTable<OrderCache>("ols_orders_cache"));
     setHistory(await listTable<GateScanRow>("ols_gate_scans", { order: "scanned_at", limit: 10 }));
   }

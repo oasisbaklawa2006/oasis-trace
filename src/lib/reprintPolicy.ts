@@ -78,7 +78,7 @@ export function requiresApproval(priorReprints: number): boolean {
 // Production: JWT `app_metadata.ols_roles` via `canApproveReprint(session)`.
 // Demo-only: localStorage `ols_role` when Supabase auth is not configured.
 import { supabase, supabaseConfigured } from "@/lib/supabase";
-import { canApproveReprint, getDemoFallbackRoles } from "@/lib/roles";
+import { canApproveReprint, getDemoFallbackRoles, ensureRoles } from "@/lib/roles";
 
 const ROLE_KEY = "ols_role";
 export type Role = "operator" | "supervisor" | "admin";
@@ -97,6 +97,7 @@ export function setRole(r: Role) {
 export async function canApproveAsync(): Promise<boolean> {
   if (supabaseConfigured && supabase) {
     const { data } = await supabase.auth.getSession();
+    await ensureRoles(data.session);
     return canApproveReprint(data.session);
   }
   return getDemoFallbackRoles().includes("admin") || getRole() === "admin";

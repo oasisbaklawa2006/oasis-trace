@@ -2,7 +2,7 @@
  * Client for Central scan submit via Supabase Edge Function (no secrets in browser).
  */
 import { supabase, supabaseConfigured } from "@/lib/supabase";
-import { requireSubmitRole } from "@/lib/roles";
+import { ensureRoles, requireSubmitRole } from "@/lib/roles";
 import type { Session } from "@supabase/supabase-js";
 import { isReceiptReference, type CentralScanSyncStatus } from "@/lib/centralScanStatus";
 import { listTable, updateRow } from "@/lib/data";
@@ -255,6 +255,7 @@ export async function submitCentralScan(req: CentralSubmitRequest): Promise<Cent
     };
   }
 
+  await ensureRoles(req.session);
   try {
     requireSubmitRole(req.session);
   } catch (e: unknown) {

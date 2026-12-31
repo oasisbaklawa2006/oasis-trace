@@ -3,7 +3,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
-import { listTable } from "@/lib/data";
+import { listTable, refreshReferenceCache } from "@/lib/data";
 import { productionNum } from "@/lib/numbering";
 import { Printer, FileText } from "lucide-react";
 import { toast } from "sonner";
@@ -36,6 +36,7 @@ export default function DPL() {
     // until every one has landed, so a fast user action can't race a later
     // setDplCartons/setDpls call here and clobber state that generateDPL
     // just wrote (e.g. newly-created carton links).
+    await refreshReferenceCache();
     setOrders(await listTable<OrderCache>("ols_orders_cache"));
     setCartons(await listTable<Carton>("ols_cartons"));
     setContents(await listTable<CartonContent>("ols_carton_contents"));
