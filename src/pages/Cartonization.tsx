@@ -25,7 +25,8 @@ import type { CentralScanSyncStatus } from "@/lib/centralScanStatus";
 import type { Carton, CartonContent, OrderCache, ProductionLabel } from "@/lib/types";
 import { errorMessage } from "@/lib/utils";
 import { executeGovernedPrint, NO_PHYSICAL_PRINT_NOTE } from "@/lib/governedPrint";
-import { buildCartonLabelPayload } from "@/lib/labelPayloads";
+import { loadCompanyIdentity, useCompanyIdentity } from "@/lib/companyIdentity";
+import { buildCartonLabelPayload, cartonCompanyLines } from "@/lib/labelPayloads";
 import { insertWithUniqueRetry } from "@/lib/insertWithRetry";
 import { allocateNextCartonIndex } from "@/lib/cartonIndex";
 import { packLabelIntoCarton } from "@/lib/cartonPacking";
@@ -42,6 +43,7 @@ interface CartonContentWithLabel extends CartonContent {
 }
 
 export default function Cartonization() {
+  const companyPreview = useCompanyIdentity();
   const [orders, setOrders] = useState<OrderCache[]>([]);
   const [labels, setLabels] = useState<ProductionLabel[]>([]);
   const [packed, setPacked] = useState<Set<string>>(new Set());
@@ -226,6 +228,7 @@ export default function Cartonization() {
           itemCount: contents.length,
           netWeightKg: net,
           barcode: labelBarcode,
+          company: await loadCompanyIdentity(),
         }),
         actorId: session?.user?.id,
       });
@@ -433,6 +436,7 @@ export default function Cartonization() {
                 `Carton ${carton?.carton_index ?? "—"} · Items ${contents.length}`,
                 `Net ${contents.reduce((s, c) => s + (c.label?.net_weight || 0), 0).toFixed(2)} kg`,
                 barcodeDisplay?.centralBarcode ? `Central ${barcodeDisplay.centralBarcode}` : `Legacy ${barcodeDisplay?.legacyBarcode || "—"}`,
+                ...cartonCompanyLines(companyPreview),
               ]}
               barcode={barcodeDisplay?.labelBarcode || "CTN-PREVIEW-0001"}
             />

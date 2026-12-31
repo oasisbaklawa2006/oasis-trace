@@ -1,3 +1,4 @@
+import { DEFAULT_COMPANY_IDENTITY, parseCompanyIdentity } from "@/lib/companyIdentity";
 // Covers the exact label content built by the three corrected print flows
 // (Production, Cartonization, ShippingLabel) — what generateLabelCommand /
 // generateTSPL turns into a physical-printer command. A regression here
@@ -73,5 +74,26 @@ describe("buildShippingLabelPayload — corrected Shipping Label flow", () => {
     const payload = buildShippingLabelPayload({ shippingNo: "SHP-1", qrRef: "QR-1" });
     expect(payload.qr).toBe("QR-1");
     expect(JSON.stringify(payload)).not.toMatch(/amount|payment|price/i);
+  });
+});
+
+describe("company details", () => {
+  const shipping = buildShippingLabelPayload({ shippingNo: "SHP-1", qrRef: "QR-1" });
+  const carton = buildCartonLabelPayload({ itemCount: 1, netWeightKg: 1, barcode: "C-1" });
+  const production = buildProductionLabelPayload({ batchNo: "B-1", mfgDate: "2026-05-11", shelfLifeDays: 90, netWeight: 5, grossWeight: 5, labelNo: "L-1" });
+
+  it("prints the maker and FSSAI licence on every label", () => {
+    for (const p of [shipping, carton, production]) {
+      expect(p.lines).toContain("TCF Chocolates & Gifts Pvt. Ltd.");
+      expect(p.lines).toContain("10/62, Kirti Nagar Industrial Area");
+      expect(p.lines).toContain("FSSAI 13320007000438");
+    }
+    expect(shipping.lines).toContain("GSTIN 07AAFCT0640R1ZZ");
+  });
+
+  it("keeps the built-in value for anything Core leaves blank", () => {
+    const c = parseCompanyIdentity({ care_phone: "+91-1", gstin: " " });
+    expect(c.carePhone).toBe("+91-1");
+    expect(c.gstin).toBe(DEFAULT_COMPANY_IDENTITY.gstin);
   });
 });

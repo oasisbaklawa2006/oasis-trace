@@ -16,7 +16,8 @@ import { useNavigate } from "react-router-dom";
 import type { Department, ProductCache, ProductionLabel } from "@/lib/types";
 import { errorMessage } from "@/lib/utils";
 import { executeGovernedPrintBatch, NO_PHYSICAL_PRINT_NOTE } from "@/lib/governedPrint";
-import { buildProductionLabelPayload } from "@/lib/labelPayloads";
+import { loadCompanyIdentity, useCompanyIdentity } from "@/lib/companyIdentity";
+import { buildProductionLabelPayload, makerLines } from "@/lib/labelPayloads";
 import { computeBestBefore } from "@/lib/dateMath";
 import { useOlsSession } from "@/hooks/useOlsSession";
 import { supabaseConfigured } from "@/lib/supabase";
@@ -25,6 +26,7 @@ type PendingPrintRequest = Parameters<typeof executeGovernedPrintBatch>[0][numbe
 type SubmitIssue = { kind: "save" | "command"; message: string };
 
 export default function ProductionEntry() {
+  const companyPreview = useCompanyIdentity();
   const nav = useNavigate();
   const { session } = useOlsSession();
   const [departments, setDepartments] = useState<Department[]>([]);
@@ -177,6 +179,7 @@ export default function ProductionEntry() {
         idempotencyKey,
       );
       const batchNo = batch.batch_no;
+      const company = await loadCompanyIdentity();
 
       const governedRequests: PendingPrintRequest[] = created.map(label => ({
         surface: "production_label" as const,
@@ -191,6 +194,7 @@ export default function ProductionEntry() {
           netWeight: form.net_weight,
           grossWeight: form.gross_weight,
           labelNo: label.label_no,
+          company,
         }),
         actorId: actor.actorId,
         actorName: actor.actorName,
@@ -317,6 +321,7 @@ export default function ProductionEntry() {
                 `SKU ${product?.sku || "CPB-5000"}  Batch ${form.batch_no}`,
                 `MFG ${form.mfg_date}  Shelf ${form.shelf_life_days}d`,
                 `Net ${form.net_weight || "—"} kg  Gross ${form.gross_weight || "—"} kg`,
+                ...makerLines(companyPreview),
               ]}
               barcode={lastBatch[0]?.label_no || "PL-PREVIEW-0001"}
             />
