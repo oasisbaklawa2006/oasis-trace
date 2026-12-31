@@ -12,12 +12,14 @@ import type { Carton, FinancePi, FinancePiCarton, ShippingLabelRow } from "@/lib
 import { errorMessage } from "@/lib/utils";
 import { executeGovernedPrint, NO_PHYSICAL_PRINT_NOTE } from "@/lib/governedPrint";
 import { executeAtomicGovernedReprint } from "@/lib/atomicGovernedReprint";
-import { buildShippingLabelPayload } from "@/lib/labelPayloads";
+import { loadCompanyIdentity, useCompanyIdentity } from "@/lib/companyIdentity";
+import { buildShippingLabelPayload, shippingCompanyLines } from "@/lib/labelPayloads";
 import { traceMutations } from "@/lib/traceMutations";
 import { useOlsSession } from "@/hooks/useOlsSession";
 import { supabaseConfigured } from "@/lib/supabase";
 
 export default function ShippingLabel() {
+  const companyPreview = useCompanyIdentity();
   const [cartons, setCartons] = useState<Carton[]>([]);
   const [pis, setPis] = useState<FinancePi[]>([]);
   const [piCartons, setPiCartons] = useState<FinancePiCarton[]>([]);
@@ -57,11 +59,12 @@ export default function ShippingLabel() {
       }
       const pi = matchingClearedPis[0];
       const shippingNo = await productionNum.shipping();
+      const company = await loadCompanyIdentity();
       const lbl = await traceMutations.createShippingLabel({
         shipping_no: shippingNo,
         carton_id: carton.id,
         pi_id: pi.id,
-        consignor: "Oasis Baklawa LLC",
+        consignor: company.legalName,
         consignee: carton.customer_name,
         address: "—",
         invoice_ref: pi.invoice_ref,
@@ -79,6 +82,7 @@ export default function ShippingLabel() {
           invoiceRef: pi.invoice_ref,
           shippingNo: lbl.shipping_no,
           qrRef: lbl.qr_ref,
+          company,
         }),
         actorId,
         actorName,
@@ -137,9 +141,9 @@ export default function ShippingLabel() {
                       eyebrow="Shipping · 100 × 150 mm"
                       title={l.consignee}
                       lines={[
-                        `From ${l.consignor || "—"}`,
                         `Invoice ${l.invoice_ref || "—"}`,
                         l.shipping_no,
+                        ...shippingCompanyLines(companyPreview),
                       ]}
                       barcode={l.shipping_no}
                       qr={l.qr_ref}
@@ -181,6 +185,7 @@ export default function ShippingLabel() {
                 invoiceRef: reprint.invoice_ref,
                 shippingNo: reprint.shipping_no,
                 qrRef: reprint.qr_ref,
+                company: await loadCompanyIdentity(),
               }),
               reprintReason: reason,
               reprintCount,

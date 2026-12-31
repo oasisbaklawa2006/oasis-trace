@@ -102,9 +102,11 @@ export function generateZPL(p: LabelPayload): string {
     const sz = autoFont(p.title, p.widthMm - 6, 38);
     out.push(`^FO${24 + xOff},${y}^A0${fwo},${sz},${sz}^FD${escZPL(p.title)}^FS`); y += 52;
   }
+  // Tighter spacing once there are many lines, so the barcode stays on a 50 mm label.
+  const step = p.lines.length > 5 ? 30 : 36;
   for (const ln of p.lines) {
     const sz = autoFont(ln, p.widthMm - 6, 28);
-    out.push(`^FO${24 + xOff},${y}^A0${fwo},${sz},${sz}^FD${escZPL(ln)}^FS`); y += 36;
+    out.push(`^FO${24 + xOff},${y}^A0${fwo},${sz},${sz}^FD${escZPL(ln)}^FS`); y += step;
   }
   if (p.barcode) {
     const moduleMm = code128ModuleMm(p.barcode.length, p.widthMm - 6);
