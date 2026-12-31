@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { CentralPayloadPreview } from "@/components/CentralPayloadPreview";
-import { listTable } from "@/lib/data";
+import { listTable, refreshReferenceCache } from "@/lib/data";
 import { productionNum } from "@/lib/numbering";
 import { validateBarcodeIdentity } from "@/lib/barcodeIdentity";
 import { buildCartonMetadata, resolveCartonBarcodeDisplay } from "@/lib/barcodeCarton";
@@ -70,6 +70,7 @@ export default function Cartonization() {
       : null;
 
   useEffect(() => { void (async () => {
+    await refreshReferenceCache();
     setOrders(await listTable<OrderCache>("ols_orders_cache"));
     const lbls = await listTable<ProductionLabel>("ols_production_labels");
     setLabels(lbls);

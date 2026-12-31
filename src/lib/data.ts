@@ -286,3 +286,17 @@ export async function invokeTraceMutation<T>(
 }
 
 export const sourceLabel = supabaseConfigured ? "Supabase" : "Local demo";
+
+/**
+ * Pulls Core's current products and orders into the `ols_*_cache` tables before a screen reads them.
+ * Best effort: if Core cannot refresh, the screen still shows what is cached.
+ */
+export async function refreshReferenceCache(): Promise<void> {
+  if (!supabaseConfigured || !supabase) return;
+  try {
+    const { error } = await withTimeout(supabase.rpc("trace_refresh_reference_cache_v1"));
+    if (error) console.warn("Reference list refresh failed", error.message);
+  } catch (e) {
+    console.warn("Reference list refresh failed", errorMessage(e, "unknown error"));
+  }
+}
