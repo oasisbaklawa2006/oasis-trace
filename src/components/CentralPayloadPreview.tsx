@@ -76,7 +76,7 @@ export function CentralPayloadPreview({
         <div className="flex flex-wrap gap-1">
           <Badge variant="outline">{statusLabel(syncStatus)}</Badge>
           {readyForCentral && syncStatus === "ready_to_submit" && (
-            <Badge className="bg-success/15 text-success hover:bg-success/20">Ready to send</Badge>
+            <Badge className="bg-success/10 text-success hover:bg-success/20">Ready to send</Badge>
           )}
           {syncStatus === "submitted" && (
             <Badge className="bg-primary/15 text-primary">Submitted</Badge>

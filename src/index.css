@@ -2,95 +2,96 @@
 @tailwind components;
 @tailwind utilities;
 
-/* OASIS LABEL STUDIO — luxury industrial OS
-   White & soft grey base, deep teal primary, antique gold accent.
-   All colors in HSL. */
+/* OASIS LABEL STUDIO — shared Oasis colours (same values as the Buyer app), in HSL.
+   Warm canvas, ink text, brown primary. Gold #b38c4e is for lines and fills only;
+   gold text is --accent-text. */
 
 @layer base {
   :root {
-    --background: 210 20% 98%;
-    --foreground: 200 25% 12%;
+    --background: 36 38.5% 97.5%; /* #fbf9f6 canvas */
+    --foreground: 35 17.6% 13.3%; /* #28231c ink */
 
     --surface: 0 0% 100%;
-    --surface-muted: 210 16% 95%;
+    --surface-muted: 36.9 35.1% 92.7%;
 
     --card: 0 0% 100%;
-    --card-foreground: 200 25% 12%;
+    --card-foreground: 35 17.6% 13.3%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 200 25% 12%;
+    --popover-foreground: 35 17.6% 13.3%;
 
-    /* Deep teal */
-    --primary: 188 78% 22%;
-    --primary-foreground: 40 30% 96%;
-    --primary-glow: 186 70% 28%;
+    --primary: 24.3 35.3% 26.1%; /* #5a3e2b */
+    --primary-foreground: 36 38.5% 97.5%;
+    --primary-glow: 24.6 34.6% 31.8%;
 
-    --secondary: 200 18% 94%;
-    --secondary-foreground: 200 25% 18%;
+    --secondary: 36.9 35.1% 92.7%;
+    --secondary-foreground: 35 17.6% 13.3%;
 
-    --muted: 210 16% 94%;
-    --muted-foreground: 210 10% 42%;
+    --muted: 36.9 35.1% 92.7%;
+    --muted-foreground: 33 10.6% 36.9%; /* #685f54 */
 
-    /* Antique gold */
-    --accent: 40 55% 52%;
-    --accent-foreground: 200 30% 12%;
-    --accent-soft: 42 60% 92%;
+    --accent: 36.8 39.9% 50.4%; /* #b38c4e gold lines and fills */
+    --accent-foreground: 35 17.6% 13.3%;
+    --accent-soft: 39 52.6% 92.5%;
+    --accent-text: 40.6 68.3% 28.4%; /* #7a5a17 */
 
-    --success: 152 60% 24%;
+    --success: 142.4 34.1% 33.9%; /* #39744f */
     --success-foreground: 0 0% 100%;
     --warning: 38 92% 50%;
-    --warning-foreground: 30 30% 12%;
-    --destructive: 0 72% 40%;
+    --warning-foreground: 35 17.6% 13.3%;
+    --destructive: 4.2 53.1% 41.8%; /* #a33a32 */
     --destructive-foreground: 0 0% 100%;
 
-    --border: 210 18% 88%;
-    --input: 210 18% 88%;
-    --ring: 188 78% 22%;
+    --border: 35.2 30.5% 81.4%; /* #ded2c1 */
+    --input: 35.2 30.5% 81.4%;
+    --ring: 24.3 35.3% 26.1%;
 
     --radius: 0.875rem;
 
-    --gradient-primary: linear-gradient(135deg, hsl(188 78% 22%), hsl(186 70% 28%));
-    --gradient-gold: linear-gradient(135deg, hsl(40 55% 52%), hsl(38 70% 64%));
-    --gradient-surface: linear-gradient(180deg, hsl(0 0% 100%), hsl(210 18% 96%));
+    --gradient-primary: linear-gradient(135deg, hsl(24.3 35.3% 26.1%), hsl(24.6 34.6% 31.8%));
+    --gradient-gold: linear-gradient(135deg, hsl(36.8 39.9% 50.4%), hsl(37.7 46.5% 60.4%));
+    --gradient-surface: linear-gradient(180deg, hsl(0 0% 100%), hsl(36 38.5% 97.5%));
 
-    --shadow-soft: 0 1px 2px hsl(200 25% 12% / 0.04), 0 4px 16px hsl(200 25% 12% / 0.05);
-    --shadow-elevated: 0 8px 30px -8px hsl(188 78% 22% / 0.18);
-    --shadow-gold: 0 6px 24px -8px hsl(40 55% 52% / 0.45);
+    --shadow-soft: 0 1px 2px hsl(35 17.6% 13.3% / 0.04), 0 4px 16px hsl(35 17.6% 13.3% / 0.05);
+    --shadow-elevated: 0 8px 30px -8px hsl(24.3 35.3% 26.1% / 0.18);
+    --shadow-gold: 0 6px 24px -8px hsl(36.8 39.9% 50.4% / 0.45);
 
-    --sidebar-background: 200 30% 11%;
-    --sidebar-foreground: 200 12% 80%;
-    --sidebar-primary: 40 55% 52%;
-    --sidebar-primary-foreground: 200 30% 11%;
-    --sidebar-accent: 200 25% 16%;
-    --sidebar-accent-foreground: 40 30% 96%;
-    --sidebar-border: 200 25% 18%;
-    --sidebar-ring: 40 55% 52%;
+    --sidebar-background: 35 17.6% 13.3%;
+    --sidebar-foreground: 35.2 30.5% 81.4%;
+    --sidebar-primary: 36.8 39.9% 50.4%;
+    --sidebar-primary-foreground: 35 17.6% 13.3%;
+    --sidebar-accent: 35 16% 20%;
+    --sidebar-accent-foreground: 36 38.5% 97.5%;
+    --sidebar-border: 35 16% 22%;
+    --sidebar-ring: 36.8 39.9% 50.4%;
   }
 
+  /* Wall screens. */
   .dark {
-    --background: 220 16.7% 7.1%;
-    --foreground: 40 20% 94%;
-    --surface: 200 30% 11%;
-    --surface-muted: 200 25% 14%;
-    --card: 200 30% 11%;
-    --card-foreground: 40 20% 94%;
-    --popover: 200 30% 11%;
-    --popover-foreground: 40 20% 94%;
-    --primary: 186 70% 48%;
-    --primary-foreground: 200 30% 8%;
-    --primary-glow: 186 80% 60%;
-    --secondary: 200 25% 16%;
-    --secondary-foreground: 40 20% 94%;
-    --muted: 200 25% 16%;
-    --muted-foreground: 200 12% 62%;
-    --accent: 40 60% 58%;
-    --accent-foreground: 200 30% 8%;
-    --accent-soft: 200 25% 16%;
-    --border: 200 25% 18%;
-    --input: 200 25% 18%;
-    --ring: 186 70% 48%;
-    --success: 152 55% 55%;
-    --destructive: 0 85% 68%;
+    --background: 220 16.7% 7.1%; /* #0F1115 */
+    --foreground: 36 38.5% 97.5%;
+    --surface: 220 14% 10%;
+    --surface-muted: 220 12% 14%;
+    --card: 220 14% 10%;
+    --card-foreground: 36 38.5% 97.5%;
+    --popover: 220 14% 10%;
+    --popover-foreground: 36 38.5% 97.5%;
+    --primary: 36.8 39.9% 50.4%;
+    --primary-foreground: 220 16.7% 7.1%;
+    --primary-glow: 37.7 46.5% 60.4%;
+    --secondary: 220 12% 16%;
+    --secondary-foreground: 36 38.5% 97.5%;
+    --muted: 220 12% 16%;
+    --muted-foreground: 35 16% 68%;
+    --accent: 36.8 39.9% 50.4%;
+    --accent-foreground: 220 16.7% 7.1%;
+    --accent-soft: 220 12% 16%;
+    --accent-text: 37.7 46.5% 68%;
+    --border: 220 10% 22%;
+    --input: 220 10% 22%;
+    --ring: 36.8 39.9% 50.4%;
+    --success: 142 38% 58%;
+    --destructive: 8 75% 66%;
     --warning: 38 92% 55%;
   }
 
@@ -122,7 +123,7 @@
   }
   /* Fingers, gloves: nothing tappable is shorter than 44px on touch screens. */
   @media (pointer: coarse) {
-    a.inline-flex.whitespace-nowrap, button:not([role="switch"]):not([role="slider"]), input:not([type="checkbox"]):not([type="radio"]), [role="combobox"] { min-height: 44px; min-width: 44px; }
+    a.inline-flex.whitespace-nowrap, button:not([role="switch"], [role="slider"]), input:not([type="checkbox"], [type="radio"]), [role="combobox"] { min-height: 44px; min-width: 44px; }
   }
   /* Mobile / handheld scanner mode — large tap targets, big result text. */
   .ols-fast-scan input { @apply h-16 text-2xl; }

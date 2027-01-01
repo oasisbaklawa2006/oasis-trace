@@ -145,9 +145,9 @@ export default function AppShell() {
           </div>
           <div className={cn(
             "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold uppercase tracking-[0.14em]",
-            mode === "live" ? "border-success/50 bg-success/15 text-emerald-300"
-              : mode === "error" ? "border-destructive/50 bg-destructive/15 text-red-300"
-              : "border-warning/50 bg-warning/15 text-amber-300"
+            mode === "live" ? "border-success/50 bg-success/15 text-sidebar-accent-foreground"
+              : mode === "error" ? "border-destructive/50 bg-destructive/15 text-sidebar-accent-foreground"
+              : "border-warning/50 bg-warning/15 text-sidebar-accent-foreground"
           )}>
             <CircleDot size={10} />
             {mode === "live" ? "Live" : mode === "error" ? "Live Data Unavailable" : "Demo Mode"}
