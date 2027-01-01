@@ -105,7 +105,7 @@ export interface GovernedPrintSuccess {
 export type GovernedPrintResult = GovernedPrintSuccess | GovernedPrintFailure;
 
 export const NO_PHYSICAL_PRINT_NOTE =
-  "Label command generated (TSPL/ZPL) — no printer transport connected yet, so this has not physically printed.";
+  "Label prepared. No printer is connected, so it has not physically printed.";
 
 const SURFACE_TEMPLATE_TYPES: Record<PrintSurface, string[]> = {
   production_label: ["product", "production"],

@@ -89,7 +89,7 @@ export default function TvDispatch() {
         {detailCartons.map(c => (
           <div key={c.id} className="flex items-center justify-between rounded-xl border px-4">
             <span className="font-mono font-semibold">{c.carton_no}</span>
-            <span className="text-xl uppercase text-muted-foreground">{c.status}</span>
+            <span className="text-xl uppercase text-muted-foreground">{c.status.replace(/_/g, " ")}</span>
           </div>
         ))}
       </div>

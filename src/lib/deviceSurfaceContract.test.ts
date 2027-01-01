@@ -101,7 +101,7 @@ describe("routeAccessForSurface — fail-closed route policy", () => {
     expect(r.allowed).toBe(false);
     expect(r.readOnly).toBe(true);
     expect(r.mode).toBe("blocked");
-    expect(r.guidance).toMatch(/\/tv\/gate/i);
+    expect(r.guidance).toMatch(/Gate TV screen/);
   });
 
   it("TV production is blocked", () => {

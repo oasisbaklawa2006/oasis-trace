@@ -252,7 +252,7 @@ const MOBILE_GUIDANCE = new Map<DeviceCapability, string>([
   ["reprint", "Reprint approval is available on PC only."],
   ["admin_settings", "Admin settings require a PC browser."],
   ["production_write", "Production entry is desktop-only."],
-  ["finance_write", "Full finance PI approval is desktop-only; scan verification is available on /finance."],
+  ["finance_write", "Full finance PI approval is desktop-only; scan verification is available on Finance PI."],
   ["reports_export", "Report export requires a PC browser."],
   ["camera_scan", "Camera scanning is not implemented — use keyboard-wedge or manual entry."],
 ]);
@@ -261,7 +261,7 @@ const HANDHELD_GUIDANCE = new Map<DeviceCapability, string>([
   ["reprint", "Reprint controls are PC-only."],
   ["admin_settings", "Admin settings require a PC browser."],
   ["production_write", "Production entry is desktop-only."],
-  ["finance_write", "Full finance PI approval is desktop-only; handheld /finance is scan verification only."],
+  ["finance_write", "Full finance PI approval is desktop-only; handheld Finance PI is scan verification only."],
   ["reports_export", "Report export requires a PC browser."],
   ["camera_scan", "Camera scanning is not implemented — keyboard-wedge input is the approved path."],
 ]);
@@ -362,22 +362,24 @@ export function routeAccessForSurface(pathname: string, surface: DeviceSurface):
   };
 }
 
+const WALL_SCREEN_LABELS: Record<string, string> = { "/tv/gate": "Gate TV", "/tv/dispatch": "Dispatch TV" };
+
 export function blockedRouteGuidance(route: string, surface: DeviceSurface): string {
   const row = TRACE_ROUTE_SURFACE_CENSUS.find(candidate => candidate.route === route);
-  const label = row?.label ?? route;
+  const label = row?.label ?? WALL_SCREEN_LABELS[route] ?? "This screen";
   switch (surface) {
     case "tv":
       if (route === "/gate") {
-        return `${label} is not available on TV displays. Use the dedicated /tv/gate kiosk for read-only gate monitoring.`;
+        return `${label} is not available on TV displays. Use the Gate TV screen to watch the gate.`;
       }
       if (route === "/print-logs") {
-        return `${label} is not available on TV displays. Use the dedicated /tv/dispatch kiosk for read-only dispatch monitoring.`;
+        return `${label} is not available on TV displays. Use the Dispatch TV screen to watch dispatch.`;
       }
-      return `${label} is not available on TV displays. Use Dashboard, Traceability, /tv/gate, or /tv/dispatch for read-only monitoring.`;
+      return `${label} is not available on TV displays. Use Dashboard, Traceability, Gate TV or Dispatch TV.`;
     case "mobile":
-      return `${label} requires a PC operations station. Mobile devices can access scan-critical routes: Gate Scan, Cartonization, Finance PI, Dashboard, and Traceability.`;
+      return `${label} requires a PC operations station. Phones can use Gate Scan, Cartonization, Finance PI, Dashboard, and Traceability.`;
     case "handheld":
-      return `${label} requires a PC for write/print operations. Handheld scanners support Gate Scan, Cartonization scan flows, Finance PI scan, Dashboard, and Traceability.`;
+      return `${label} needs a PC. Handheld scanners can use Gate Scan, Cartonization scan flows, Finance PI scan, Dashboard, and Traceability.`;
     case "pc":
       return `${label} is not available on this surface.`;
   }

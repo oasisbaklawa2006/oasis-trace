@@ -16,7 +16,7 @@ describe("post-Macro device surface runtime policy", () => {
     const gate = runtimeRouteAccessForSurface("/gate", "tv");
     const logs = runtimeRouteAccessForSurface("/print-logs", "tv");
     expect(gate.allowed).toBe(false);
-    expect(gate.guidance).toMatch(/dedicated \/tv\/gate/i);
+    expect(gate.guidance).toMatch(/Gate TV screen/);
     expect(logs.allowed).toBe(false);
   });
 

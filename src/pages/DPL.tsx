@@ -1,3 +1,4 @@
+import { staffMessage } from "@/lib/staffMessage";
 import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -11,7 +12,6 @@ import { Barcode } from "@/components/Barcode";
 import { PrintSheet } from "@/components/PrintSheet";
 import { StatusPill } from "@/components/StatusPill";
 import type { Carton, CartonContent, DplCarton, DplDocument, OrderCache, ProductionLabel } from "@/lib/types";
-import { errorMessage } from "@/lib/utils";
 import { rollupBySku } from "@/lib/piRollup";
 import { resolveDplMemberCartons } from "@/lib/dplMembership";
 import { traceMutations } from "@/lib/traceMutations";
@@ -96,7 +96,7 @@ export default function DPL() {
       setActiveCartons(cartonsForOrder);
       toast.success(`DPL ${dpl.dpl_no} created with ${cartonsForOrder.length} cartons`);
     } catch (err: unknown) {
-      const msg = errorMessage(err, "Failed to generate DPL");
+      const msg = staffMessage(err, "Failed to generate DPL");
       setDplError(msg);
       toast.error(msg, { duration: Infinity });
     } finally {
@@ -129,7 +129,7 @@ export default function DPL() {
           <h2 className="mb-3 text-sm font-semibold">Generate DPL</h2>
           <Label className="mb-1.5 block text-xs text-muted-foreground">Order</Label>
           <Select value={orderRef} onValueChange={setOrderRef}>
-            <SelectTrigger><SelectValue placeholder="Select order" /></SelectTrigger>
+            <SelectTrigger aria-label="Order"><SelectValue placeholder="Select order" /></SelectTrigger>
             <SelectContent>{orders.map(o => <SelectItem key={o.id} value={o.order_number}>{o.order_number} — {o.customer_name}</SelectItem>)}</SelectContent>
           </Select>
           <p className="mt-2 text-xs text-muted-foreground">{cartonsForOrder.length} packed carton(s) ready</p>
@@ -164,9 +164,9 @@ export default function DPL() {
             <PrintSheet>
               <header className="flex items-start justify-between border-b pb-4">
                 <div>
-                  <p className="text-[10px] font-semibold tracking-[0.2em] text-muted-foreground">OASIS BAKLAWA</p>
+                  <p className="text-xs font-semibold tracking-[0.2em] text-muted-foreground">OASIS BAKLAWA</p>
                   <h2 className="text-xl font-semibold">Detailed Packing List</h2>
-                  <p className="text-[11px] text-muted-foreground">Carton-wise dispatch & finance bridge</p>
+                  <p className="text-xs text-muted-foreground">Carton-wise dispatch & finance bridge</p>
                 </div>
                 <div className="text-right text-xs">
                   <p>DPL <span className="font-mono">{active.dpl_no}</span></p>
@@ -242,7 +242,7 @@ export default function DPL() {
                 </table>
               </section>
 
-              <footer className="mt-8 grid grid-cols-3 gap-4 border-t pt-6 text-[11px] text-muted-foreground">
+              <footer className="mt-8 grid grid-cols-3 gap-4 border-t pt-6 text-xs text-muted-foreground">
                 <div>Prepared by<br /><span className="mt-6 block border-t border-dashed pt-1">________________</span></div>
                 <div>Verified by<br /><span className="mt-6 block border-t border-dashed pt-1">________________</span></div>
                 <div>Released by<br /><span className="mt-6 block border-t border-dashed pt-1">________________</span></div>

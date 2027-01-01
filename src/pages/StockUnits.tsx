@@ -28,7 +28,7 @@ export default function StockUnits() {
     <div>
       <PageHeader eyebrow="Production" title="Stock Units & Movement" description="Every produced unit is a stock unit linked to its origin production label." />
       <div className="ols-card p-5">
-        <Input placeholder="Search by label no, product, SKU…" value={q} onChange={e => setQ(e.target.value)} className="mb-4 max-w-md" />
+        <Input aria-label="Search stock units" placeholder="Search by label no, product, SKU…" value={q} onChange={e => setQ(e.target.value)} className="mb-4 max-w-md" />
         {filtered.length === 0 ? (
           <EmptyState icon={<Boxes />} title="No stock units" description="Generate production labels first." />
         ) : (

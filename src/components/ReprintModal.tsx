@@ -1,3 +1,4 @@
+import { staffMessage } from "@/lib/staffMessage";
 import { useEffect, useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -17,7 +18,6 @@ import {
 } from "@/lib/reprintPolicy";
 import { findReusableApprovedRequestLive } from "@/lib/reprintApprovalLookup";
 import { allocateGovernedReprint } from "@/lib/governedReprintAllocation";
-import { errorMessage } from "@/lib/utils";
 
 const REASONS = [
   "Damaged label", "Printer jam", "Wrong printer / template",
@@ -220,7 +220,7 @@ export function ReprintModal({ open, onOpenChange, refType, refId, refLabel, onC
       if (supabaseConfigured) await confirmLive(finalReason, parsed);
       else await confirmDemo(finalReason, parsed);
     } catch (e: unknown) {
-      toast.error("Reprint failed", { description: errorMessage(e) });
+      toast.error("Reprint failed", { description: staffMessage(e) });
     } finally {
       setBusy(false);
     }
@@ -255,26 +255,26 @@ export function ReprintModal({ open, onOpenChange, refType, refId, refLabel, onC
           <div>
             <Label className="mb-1.5 block text-xs">Reason</Label>
             <Select value={reason} onValueChange={setReason}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectTrigger aria-label="Reprint reason"><SelectValue /></SelectTrigger>
               <SelectContent>{REASONS.map(r => <SelectItem key={r} value={r}>{r}</SelectItem>)}</SelectContent>
             </Select>
           </div>
           <div>
             <Label className="mb-1.5 block text-xs">Details (optional)</Label>
-            <Input value={details} onChange={e => setDetails(e.target.value)} placeholder="e.g. ribbon misaligned, label torn" />
+            <Input aria-label="Reprint details" value={details} onChange={e => setDetails(e.target.value)} placeholder="e.g. ribbon misaligned, label torn" />
           </div>
           <div>
             <Label className="mb-1.5 block text-xs">Requested by / note (optional)</Label>
-            <Input value={approver} onChange={e => { setApprover(e.target.value); }} placeholder="Name or note" />
+            <Input aria-label="Approver name or note" value={approver} onChange={e => { setApprover(e.target.value); }} placeholder="Name or note" />
           </div>
 
           {estimatedNeedsApproval && demoOverrideAllowed && (
             <div className="flex items-center justify-between rounded-xl border bg-surface px-3 py-2.5">
               <div>
                 <p className="text-xs font-semibold">Demo supervisor override</p>
-                <p className="text-[11px] text-muted-foreground">Local preview only; live authority is enforced by Core.</p>
+                <p className="text-xs text-muted-foreground">Practice mode: approvals here are not real.</p>
               </div>
-              <Switch checked={override} onCheckedChange={setOverride} />
+              <Switch aria-label="Supervisor override" checked={override} onCheckedChange={setOverride} />
             </div>
           )}
         </div>

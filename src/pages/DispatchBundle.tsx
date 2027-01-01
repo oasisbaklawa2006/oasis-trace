@@ -81,7 +81,7 @@ export default function DispatchBundle() {
           {/* Cover */}
           <PrintSheet pageBreakAfter>
             <div className="text-center">
-              <p className="text-[10px] font-semibold tracking-[0.3em] text-muted-foreground">OASIS BAKLAWA</p>
+              <p className="text-xs font-semibold tracking-[0.3em] text-muted-foreground">OASIS BAKLAWA</p>
               <h2 className="mt-2 text-3xl font-semibold">Dispatch Bundle</h2>
               <p className="mt-1 text-sm text-muted-foreground">{bundle.dpl.order_ref} · {bundle.dpl.customer_name}</p>
               <p className="mt-8 font-mono text-lg">{bundle.dpl.dpl_no}</p>
@@ -148,13 +148,13 @@ export default function DispatchBundle() {
                 <div key={s.id} className="flex items-center justify-between rounded-md border bg-surface px-3 py-2 text-sm">
                   <div>
                     <p className="font-mono text-xs">{s.shipping_no}</p>
-                    <p className="text-[11px] text-muted-foreground">QR {s.qr_ref}</p>
+                    <p className="text-xs text-muted-foreground">QR {s.qr_ref}</p>
                   </div>
                   <Barcode value={s.qr_ref} availableWidthMm={50} height={36} displayValue={false} />
                 </div>
               ))}
             </div>
-            <div className="mt-10 grid grid-cols-3 gap-4 text-[11px] text-muted-foreground">
+            <div className="mt-10 grid grid-cols-3 gap-4 text-xs text-muted-foreground">
               <div>Security<br /><span className="mt-6 block border-t border-dashed pt-1">________________</span></div>
               <div>Driver<br /><span className="mt-6 block border-t border-dashed pt-1">________________</span></div>
               <div>Stamp<br /><span className="mt-10 block border-t border-dashed pt-1">________________</span></div>

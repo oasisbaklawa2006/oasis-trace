@@ -15,9 +15,9 @@ export default function SurfaceBlocked() {
   return (
     <div className="mx-auto max-w-xl">
       <PageHeader
-        eyebrow="Surface policy"
-        title="Route not available on this device"
-        description={`${surfaceDisplayLabel(surface)} — software embedding policy. Physical device UAT is separate.`}
+        eyebrow="This device"
+        title="This screen is not available here"
+        description={`You are using: ${surfaceDisplayLabel(surface)}.`}
       />
       <div className="ols-card flex flex-col items-center gap-4 p-8 text-center">
         <MonitorOff size={48} className="text-muted-foreground" />
@@ -33,7 +33,7 @@ export default function SurfaceBlocked() {
           )}
           {surface === "tv" && (
             <Button asChild variant="outline">
-              <Link to="/tv/gate">Gate Display</Link>
+              <Link to="/tv/gate">Gate TV</Link>
             </Button>
           )}
         </div>

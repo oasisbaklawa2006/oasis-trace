@@ -116,7 +116,7 @@ export default function Traceability() {
         {!q && recent.length > 0 && (
           <div className="mt-4 flex flex-wrap items-center gap-1.5">
             <History size={12} className="text-muted-foreground" />
-            <span className="text-[10px] uppercase tracking-wider text-muted-foreground">Recent</span>
+            <span className="text-xs uppercase tracking-wider text-muted-foreground">Recent</span>
             {recent.map(r => (
               <button key={r} onClick={() => setQ(r)} className="rounded-full border bg-surface px-2.5 py-0.5 font-mono text-xs hover:bg-secondary">{r}</button>
             ))}
@@ -132,9 +132,9 @@ export default function Traceability() {
               <button key={`${r.kind}-${r.id}`} onClick={() => pick(r)} className="flex w-full items-center justify-between rounded-xl border bg-surface px-3 py-2 text-left text-sm hover:bg-secondary">
                 <div className="min-w-0">
                   <p className="truncate">{r.label}</p>
-                  <p className="font-mono text-[10px] text-muted-foreground">{r.ref}</p>
+                  <p className="font-mono text-xs text-muted-foreground">{r.ref}</p>
                 </div>
-                <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">{KIND_LABEL[r.kind]}</span>
+                <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">{KIND_LABEL[r.kind]}</span>
               </button>
             ))}
           </div>
@@ -213,7 +213,7 @@ function Node({ icon: Icon, title, status, ts, resolved, children }: NodeProps) 
         <div className="mb-2 flex items-center justify-between gap-2">
           <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{title}</p>
           <div className="flex items-center gap-2">
-            {ts && <span className="text-[10px] text-muted-foreground">{new Date(ts).toLocaleString()}</span>}
+            {ts && <span className="text-xs text-muted-foreground">{new Date(ts).toLocaleString()}</span>}
             {status && <StatusPill status={status} />}
           </div>
         </div>

@@ -87,7 +87,7 @@ export default function Dashboard() {
             </div>
             <p className="ols-stat-num mt-3">{c.value}</p>
             <p className="mt-1 text-xs text-muted-foreground">{c.label}</p>
-            {c.hint && <p className="mt-0.5 text-[11px] text-muted-foreground/70">{c.hint}</p>}
+            {c.hint && <p className="mt-0.5 text-xs text-muted-foreground/70">{c.hint}</p>}
           </div>
         ))}
       </div>
@@ -102,7 +102,7 @@ export default function Dashboard() {
                 <Printer size={14} className="text-muted-foreground" />
                 <div>
                   <p className="text-xs font-semibold">{p.name}</p>
-                  <p className="text-[10px] text-muted-foreground">{p.model} · {p.command_lang}</p>
+                  <p className="text-xs text-muted-foreground">{p.model} · {p.command_lang}</p>
                 </div>
                 <StatusPill status={p.status} />
               </div>
@@ -126,9 +126,9 @@ export default function Dashboard() {
             <ul className="divide-y">
               {activity.map(a => (
                 <li key={a.id} className="flex items-center justify-between gap-2 py-1.5 text-xs">
-                  <span className="rounded bg-secondary px-1.5 py-0.5 font-mono uppercase text-[9px] text-secondary-foreground">{a.kind}</span>
+                  <span className="rounded bg-secondary px-1.5 py-0.5 font-mono uppercase text-xs text-secondary-foreground">{a.kind}</span>
                   <span className="flex-1 truncate">{a.text}</span>
-                  <span className="text-[10px] text-muted-foreground">{a.when ? new Date(a.when).toLocaleTimeString() : ""}</span>
+                  <span className="text-xs text-muted-foreground">{a.when ? new Date(a.when).toLocaleTimeString() : ""}</span>
                   {a.status && <StatusPill status={a.status} />}
                 </li>
               ))}
@@ -146,7 +146,7 @@ export default function Dashboard() {
               {labels.slice(0, 6).map(l => (
                 <div key={l.id} className="flex items-center justify-between rounded-xl border bg-surface px-3 py-2">
                   <div className="min-w-0">
-                    <p className="truncate font-mono text-[11px] text-muted-foreground">{l.label_no}</p>
+                    <p className="truncate font-mono text-xs text-muted-foreground">{l.label_no}</p>
                     <p className="truncate text-xs font-medium">{l.product_name || l.metadata?.product_name || "—"}</p>
                   </div>
                   <StatusPill status={l.status} />

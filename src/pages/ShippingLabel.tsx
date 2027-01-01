@@ -1,3 +1,4 @@
+import { staffMessage } from "@/lib/staffMessage";
 import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -9,7 +10,6 @@ import { LabelPreview } from "@/components/LabelPreview";
 import { StatusPill } from "@/components/StatusPill";
 import { ReprintModal } from "@/components/ReprintModal";
 import type { Carton, FinancePi, FinancePiCarton, ShippingLabelRow } from "@/lib/types";
-import { errorMessage } from "@/lib/utils";
 import { executeGovernedPrint, NO_PHYSICAL_PRINT_NOTE } from "@/lib/governedPrint";
 import { executeAtomicGovernedReprint } from "@/lib/atomicGovernedReprint";
 import { loadCompanyIdentity, useCompanyIdentity } from "@/lib/companyIdentity";
@@ -92,7 +92,7 @@ export default function ShippingLabel() {
       toast.success(`Shipping label ${lbl.shipping_no} — command generated`, { description: NO_PHYSICAL_PRINT_NOTE });
       await reload();
     } catch (err: unknown) {
-      const msg = errorMessage(err, "Failed to generate shipping label");
+      const msg = staffMessage(err, "Failed to generate shipping label");
       setLabelError(msg);
       toast.error(msg, { duration: Infinity });
     } finally {
@@ -153,7 +153,7 @@ export default function ShippingLabel() {
                     <div className="flex-1 min-w-0">
                       <p className="font-mono text-sm font-semibold">{l.shipping_no}</p>
                       <p className="text-xs text-muted-foreground">To {l.consignee}</p>
-                      <p className="text-[11px] text-muted-foreground">Invoice {l.invoice_ref || "—"}</p>
+                      <p className="text-xs text-muted-foreground">Invoice {l.invoice_ref || "—"}</p>
                       <div className="mt-2 flex items-center justify-between">
                         <StatusPill status={l.status} />
                         <Button size="sm" variant="ghost" onClick={() => setReprint(l)}>

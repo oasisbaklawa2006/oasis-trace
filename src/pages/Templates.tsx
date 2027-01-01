@@ -1,3 +1,4 @@
+import { staffMessage } from "@/lib/staffMessage";
 import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { listTable, insertRow } from "@/lib/data";
@@ -13,7 +14,6 @@ import { sendToPrintBridge, connectionIsConfigured, type PrinterConnection } fro
 import { Copy, Printer, RotateCw, Save, Send } from "lucide-react";
 import { toast } from "sonner";
 import type { LabelTemplateRow, PrinterRow } from "@/lib/types";
-import { errorMessage } from "@/lib/utils";
 
 export default function Templates() {
   const [templates, setTemplates] = useState<LabelTemplateRow[]>([]);
@@ -69,8 +69,8 @@ export default function Templates() {
     setSending(true);
     const result = await sendToPrintBridge(selectedConnection, cmd);
     setSending(false);
-    if (result.ok) toast.success("Sent to printer", { description: result.message });
-    else toast.error("Send failed", { description: result.message });
+    if (result.ok) toast.success("Sent to printer", { description: staffMessage(result.message) });
+    else toast.error("Send failed", { description: staffMessage(result.message) });
   }
 
   const size = PRESET_SIZES.find(s => s.id === sizeId)!;
@@ -95,7 +95,7 @@ export default function Templates() {
       setNewName("");
       toast.success(`Template "${saved.name}" saved`);
     } catch (e: unknown) {
-      toast.error("Failed to save template", { description: errorMessage(e) });
+      toast.error("Failed to save template", { description: staffMessage(e) });
     } finally {
       setSaving(false);
     }
@@ -126,7 +126,7 @@ export default function Templates() {
                     <span className="font-medium">{t.name}</span>
                     <span className="text-xs text-muted-foreground">{t.width_mm}×{t.height_mm}</span>
                   </div>
-                  <p className="text-[11px] text-muted-foreground capitalize">{t.label_type}</p>
+                  <p className="text-xs text-muted-foreground capitalize">{t.label_type}</p>
                 </button>
               </li>
             ))}
@@ -183,10 +183,10 @@ export default function Templates() {
 
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <Select value={printerId} onValueChange={setPrinterId}>
-              <SelectTrigger className="h-9 w-56"><SelectValue placeholder="Send to printer…" /></SelectTrigger>
+              <SelectTrigger aria-label="Printer to send to" className="h-9 w-56"><SelectValue placeholder="Send to printer…" /></SelectTrigger>
               <SelectContent>{printers.map(p => <SelectItem key={p.id} value={p.id}>{p.name} ({p.command_lang})</SelectItem>)}</SelectContent>
             </Select>
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               {canSendToPrinter ? "Bridge-connected — Send buttons go straight to the printer." : "No network target configured for this printer — set one up in Printer Management."}
             </p>
           </div>
@@ -198,7 +198,7 @@ export default function Templates() {
 
           <div className="mt-4 flex flex-wrap items-center gap-2">
             <Button onClick={() => window.print()}><Printer size={16} className="mr-1.5" /> Browser Print</Button>
-            <Input
+            <Input aria-label="Template name"
               value={newName}
               onChange={e => setNewName(e.target.value)}
               placeholder="New template name…"
@@ -215,7 +215,7 @@ export default function Templates() {
 }
 
 function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
-  return <div className="flex items-center justify-between"><span className="text-xs">{label}</span><Switch checked={checked} onCheckedChange={onChange} /></div>;
+  return <div className="flex items-center justify-between"><span className="text-xs">{label}</span><Switch aria-label={label} checked={checked} onCheckedChange={onChange} /></div>;
 }
 function CmdCard({ title, code, onCopy, onSend, sending }: { title: string; code: string; onCopy: (s: string) => void; onSend?: (s: string) => void; sending?: boolean }) {
   return (
@@ -231,7 +231,7 @@ function CmdCard({ title, code, onCopy, onSend, sending }: { title: string; code
           <Button size="sm" variant="ghost" onClick={() => onCopy(code)}><Copy size={14} className="mr-1" /> Copy</Button>
         </div>
       </div>
-      <pre className="max-h-44 overflow-auto p-3 text-[10px] leading-snug text-muted-foreground">{code}</pre>
+      <pre className="max-h-44 overflow-auto p-3 text-xs leading-snug text-muted-foreground">{code}</pre>
     </div>
   );
 }

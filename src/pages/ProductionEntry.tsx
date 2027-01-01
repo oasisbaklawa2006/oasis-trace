@@ -1,3 +1,4 @@
+import { staffMessage } from "@/lib/staffMessage";
 import { useEffect, useMemo, useState } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -14,7 +15,6 @@ import { toast } from "sonner";
 import { StatusPill } from "@/components/StatusPill";
 import { useNavigate } from "react-router-dom";
 import type { Department, ProductCache, ProductionLabel } from "@/lib/types";
-import { errorMessage } from "@/lib/utils";
 import { executeGovernedPrintBatch, NO_PHYSICAL_PRINT_NOTE } from "@/lib/governedPrint";
 import { loadCompanyIdentity, useCompanyIdentity } from "@/lib/companyIdentity";
 import { buildProductionLabelPayload, makerLines } from "@/lib/labelPayloads";
@@ -103,7 +103,7 @@ export default function ProductionEntry() {
         description: NO_PHYSICAL_PRINT_NOTE,
       });
     } catch (err: unknown) {
-      const message = errorMessage(err, "Failed to retry persisted label commands");
+      const message = staffMessage(err, "Failed to retry persisted label commands");
       setSubmitIssue({ kind: "command", message });
       toast.error(message, { duration: Infinity });
     } finally {
@@ -232,7 +232,7 @@ export default function ProductionEntry() {
       });
       setForm(f => ({ ...f, batch_no: num.batch() }));
     } catch (err: unknown) {
-      const msg = errorMessage(err, "Failed to save production labels");
+      const msg = staffMessage(err, "Failed to save production labels");
       setSubmitIssue({ kind: "save", message: msg });
       toast.error(msg, { duration: Infinity });
     } finally {
@@ -255,7 +255,7 @@ export default function ProductionEntry() {
           <div className="grid gap-4 md:grid-cols-2">
             <Field label="Department">
               <Select value={form.department_id} onValueChange={v => update("department_id", v)}>
-                <SelectTrigger><SelectValue placeholder="Select department" /></SelectTrigger>
+                <SelectTrigger aria-label="Department"><SelectValue placeholder="Select department" /></SelectTrigger>
                 <SelectContent>{departments.map(d => <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>)}</SelectContent>
               </Select>
             </Field>
@@ -264,30 +264,30 @@ export default function ProductionEntry() {
                 const p = products.find(x => x.id === v);
                 setForm(f => ({ ...f, product_id: v, net_weight: String(p?.default_net_weight ?? f.net_weight), gross_weight: String(p?.default_gross_weight ?? f.gross_weight), shelf_life_days: String(p?.shelf_life_days ?? f.shelf_life_days) }));
               }}>
-                <SelectTrigger><SelectValue placeholder="Select product" /></SelectTrigger>
+                <SelectTrigger aria-label="Product"><SelectValue placeholder="Select product" /></SelectTrigger>
                 <SelectContent>{products.map(p => <SelectItem key={p.id} value={p.id}>{p.name} — {p.sku}</SelectItem>)}</SelectContent>
               </Select>
             </Field>
-            <Field label="Batch number"><Input value={form.batch_no} onChange={e => update("batch_no", e.target.value)} className="font-mono" /></Field>
-            <Field label="Tray / box count"><Input type="number" min={1} value={form.tray_count} onChange={e => update("tray_count", e.target.value)} /></Field>
-            <Field label="Net weight (kg)"><Input type="number" step="0.01" value={form.net_weight} onChange={e => update("net_weight", e.target.value)} /></Field>
-            <Field label="Gross weight (kg)"><Input type="number" step="0.01" value={form.gross_weight} onChange={e => update("gross_weight", e.target.value)} /></Field>
-            <Field label="Manufacturing date"><Input type="date" value={form.mfg_date} onChange={e => update("mfg_date", e.target.value)} /></Field>
-            <Field label="Shelf life (days)"><Input type="number" value={form.shelf_life_days} onChange={e => update("shelf_life_days", e.target.value)} /></Field>
+            <Field label="Batch number"><Input aria-label="Batch number" value={form.batch_no} onChange={e => update("batch_no", e.target.value)} className="font-mono" /></Field>
+            <Field label="Tray / box count"><Input aria-label="Tray / box count" type="number" min={1} value={form.tray_count} onChange={e => update("tray_count", e.target.value)} /></Field>
+            <Field label="Net weight (kg)"><Input aria-label="Net weight (kg)" type="number" step="0.01" value={form.net_weight} onChange={e => update("net_weight", e.target.value)} /></Field>
+            <Field label="Gross weight (kg)"><Input aria-label="Gross weight (kg)" type="number" step="0.01" value={form.gross_weight} onChange={e => update("gross_weight", e.target.value)} /></Field>
+            <Field label="Manufacturing date"><Input aria-label="Manufacturing date" type="date" value={form.mfg_date} onChange={e => update("mfg_date", e.target.value)} /></Field>
+            <Field label="Shelf life (days)"><Input aria-label="Shelf life (days)" type="number" value={form.shelf_life_days} onChange={e => update("shelf_life_days", e.target.value)} /></Field>
             <Field label="Shift">
               <Select value={form.shift} onValueChange={v => update("shift", v)}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger aria-label="Shift"><SelectValue /></SelectTrigger>
                 <SelectContent><SelectItem value="A">Shift A</SelectItem><SelectItem value="B">Shift B</SelectItem><SelectItem value="C">Shift C</SelectItem></SelectContent>
               </Select>
             </Field>
             <Field label="QC status">
               <Select value={form.qc_status} onValueChange={v => update("qc_status", v)}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger aria-label="QC status"><SelectValue /></SelectTrigger>
                 <SelectContent><SelectItem value="pending">Pending</SelectItem><SelectItem value="passed">Passed</SelectItem><SelectItem value="hold">Hold</SelectItem></SelectContent>
               </Select>
             </Field>
-            <Field label="Operator name" className="md:col-span-2"><Input value={form.operator_name} onChange={e => update("operator_name", e.target.value)} placeholder="e.g. Ali Hassan" /></Field>
-            <Field label="Remarks" className="md:col-span-2"><Textarea rows={2} value={form.remarks} onChange={e => update("remarks", e.target.value)} /></Field>
+            <Field label="Operator name" className="md:col-span-2"><Input aria-label="Operator name" value={form.operator_name} onChange={e => update("operator_name", e.target.value)} placeholder="e.g. Ali Hassan" /></Field>
+            <Field label="Remarks" className="md:col-span-2"><Textarea aria-label="Remarks" rows={2} value={form.remarks} onChange={e => update("remarks", e.target.value)} /></Field>
           </div>
           <div className="mt-5 flex flex-wrap gap-2">
             <Button
@@ -339,7 +339,7 @@ export default function ProductionEntry() {
                   </li>
                 ))}
               </ul>
-              <p className="mt-2 text-[10px] text-muted-foreground">{NO_PHYSICAL_PRINT_NOTE}</p>
+              <p className="mt-2 text-xs text-muted-foreground">{NO_PHYSICAL_PRINT_NOTE}</p>
             </div>
           )}
         </div>

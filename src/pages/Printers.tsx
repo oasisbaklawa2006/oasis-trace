@@ -1,3 +1,4 @@
+import { staffMessage } from "@/lib/staffMessage";
 import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { listTable } from "@/lib/data";
@@ -14,7 +15,6 @@ import { PRINTER_PRESETS, presetByKey } from "@/lib/printerPresets";
 import { sendToPrintBridge, checkPrintBridgeHealth, connectionIsConfigured, type PrinterConnection } from "@/lib/printBridge";
 import { toast } from "sonner";
 import type { PrinterRow } from "@/lib/types";
-import { errorMessage } from "@/lib/utils";
 
 const DEFAULT_BRIDGE_URL = "http://127.0.0.1:9191";
 
@@ -79,8 +79,8 @@ function PrinterCard({ printer, onEdit }: { printer: PrinterRow; onEdit: () => v
       setSending(true);
       const result = await sendToPrintBridge(profile, cmd);
       setSending(false);
-      if (result.ok) { toast.success("Test print sent", { description: result.message }); return; }
-      toast.error("Print bridge send failed", { description: result.message });
+      if (result.ok) { toast.success("Test print sent", { description: staffMessage(result.message) }); return; }
+      toast.error("Print bridge send failed", { description: staffMessage(result.message) });
       // Fall through to clipboard so the operator still has the commands.
     }
 
@@ -171,7 +171,7 @@ function CalibrationDrawer({ printer, onClose, onSaved }: { printer: PrinterRow;
     try {
       await traceMutations.savePrinterSettings(printer.id, { ...profile });
       toast.success("Printer profile saved"); onSaved();
-    } catch (e: unknown) { toast.error("Save failed", { description: errorMessage(e) }); }
+    } catch (e: unknown) { toast.error("Save failed", { description: staffMessage(e) }); }
     finally { setBusy(false); }
   }
 
@@ -185,7 +185,7 @@ function CalibrationDrawer({ printer, onClose, onSaved }: { printer: PrinterRow;
           <div>
             <Label className="mb-1.5 block text-xs">Preset</Label>
             <Select value={presetKey} onValueChange={applyPreset}>
-              <SelectTrigger><SelectValue placeholder="Pick a printer preset" /></SelectTrigger>
+              <SelectTrigger aria-label="Printer preset"><SelectValue placeholder="Pick a printer preset" /></SelectTrigger>
               <SelectContent>{PRINTER_PRESETS.map(p => <SelectItem key={p.key} value={p.key}>{p.label}</SelectItem>)}</SelectContent>
             </Select>
           </div>
@@ -198,23 +198,23 @@ function CalibrationDrawer({ printer, onClose, onSaved }: { printer: PrinterRow;
             <Slider value={speed} onValueChange={setSpeed} min={1} max={10} step={1} />
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <div><Label className="mb-1.5 block text-xs">Label gap (mm)</Label><Input value={gap} onChange={e => setGap(e.target.value)} type="number" step="0.5" min={0} /></div>
-            <div><Label className="mb-1.5 block text-xs">Black-mark offset (mm)</Label><Input value={bm} onChange={e => setBm(e.target.value)} type="number" step="0.5" min={0} placeholder="optional" /></div>
-            <div><Label className="mb-1.5 block text-xs">DPI</Label><Input value={dpi} onChange={e => setDpi(e.target.value)} type="number" /></div>
-            <div><Label className="mb-1.5 block text-xs">Thermal Y comp (mm)</Label><Input value={thermalY} onChange={e => setThermalY(e.target.value)} type="number" step="0.1" /></div>
-            <div><Label className="mb-1.5 block text-xs">X offset (mm)</Label><Input value={xOff} onChange={e => setXOff(e.target.value)} type="number" step="0.1" /></div>
+            <div><Label className="mb-1.5 block text-xs">Label gap (mm)</Label><Input aria-label="Label gap (mm)" value={gap} onChange={e => setGap(e.target.value)} type="number" step="0.5" min={0} /></div>
+            <div><Label className="mb-1.5 block text-xs">Black-mark offset (mm)</Label><Input aria-label="Black-mark offset (mm)" value={bm} onChange={e => setBm(e.target.value)} type="number" step="0.5" min={0} placeholder="optional" /></div>
+            <div><Label className="mb-1.5 block text-xs">DPI</Label><Input aria-label="DPI" value={dpi} onChange={e => setDpi(e.target.value)} type="number" /></div>
+            <div><Label className="mb-1.5 block text-xs">Thermal Y comp (mm)</Label><Input aria-label="Thermal Y comp (mm)" value={thermalY} onChange={e => setThermalY(e.target.value)} type="number" step="0.1" /></div>
+            <div><Label className="mb-1.5 block text-xs">X offset (mm)</Label><Input aria-label="X offset (mm)" value={xOff} onChange={e => setXOff(e.target.value)} type="number" step="0.1" /></div>
           </div>
           <div className="space-y-3 rounded-lg border bg-surface p-3">
             <p className="text-xs font-semibold">Network target (via local print bridge)</p>
             <div>
               <Label className="mb-1.5 block text-xs">Print bridge URL</Label>
-              <Input value={bridgeUrl} onChange={e => setBridgeUrl(e.target.value)} placeholder="http://127.0.0.1:9191" />
+              <Input aria-label="Print bridge address" value={bridgeUrl} onChange={e => setBridgeUrl(e.target.value)} placeholder="http://127.0.0.1:9191" />
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <div><Label className="mb-1.5 block text-xs">Printer host/IP</Label><Input value={host} onChange={e => setHost(e.target.value)} placeholder="192.168.1.50" /></div>
-              <div><Label className="mb-1.5 block text-xs">Printer port</Label><Input value={port} onChange={e => setPort(e.target.value)} type="number" placeholder="9100" /></div>
+              <div><Label className="mb-1.5 block text-xs">Printer host/IP</Label><Input aria-label="Printer host or IP" value={host} onChange={e => setHost(e.target.value)} placeholder="192.168.1.50" /></div>
+              <div><Label className="mb-1.5 block text-xs">Printer port</Label><Input aria-label="Printer port" value={port} onChange={e => setPort(e.target.value)} type="number" placeholder="9100" /></div>
             </div>
-            <p className="text-[11px] text-muted-foreground">Leave host blank to keep using copy-to-clipboard for this printer.</p>
+            <p className="text-xs text-muted-foreground">Leave host blank to keep using copy-to-clipboard for this printer.</p>
           </div>
         </div>
 

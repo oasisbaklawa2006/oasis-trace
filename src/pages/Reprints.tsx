@@ -1,3 +1,4 @@
+import { staffMessage } from "@/lib/staffMessage";
 import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { listTable } from "@/lib/data";
@@ -17,7 +18,6 @@ import {
 import { useOlsSession } from "@/hooks/useOlsSession";
 import { supabaseConfigured } from "@/lib/supabase";
 import { toast } from "sonner";
-import { errorMessage } from "@/lib/utils";
 
 export default function Reprints() {
   const [rows, setRows] = useState<ReprintRow[]>([]);
@@ -50,24 +50,24 @@ export default function Reprints() {
 
       {!supabaseConfigured && (
         <div className="mb-4 flex items-center justify-between gap-3">
-          <p className="text-xs text-muted-foreground">Active role for approvals (local stub):</p>
+          <p className="text-xs text-muted-foreground">Practice mode. Approver role:</p>
           <div className="flex items-center gap-2">
             <Select value={role} onValueChange={(v) => { setRole(v as Role); setRoleState(v as Role); }}>
-              <SelectTrigger className="h-8 w-40 text-xs"><SelectValue /></SelectTrigger>
+              <SelectTrigger aria-label="Approver role" className="h-8 w-40 text-xs"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="operator">Operator</SelectItem>
                 <SelectItem value="supervisor">Supervisor</SelectItem>
                 <SelectItem value="admin">Admin</SelectItem>
               </SelectContent>
             </Select>
-            {userCanApprove && <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary"><ShieldCheck size={10} /> Can approve</span>}
+            {userCanApprove && <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary"><ShieldCheck size={10} /> Can approve</span>}
           </div>
         </div>
       )}
 
       {supabaseConfigured && userCanApprove && (
         <div className="mb-4 flex justify-end">
-          <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary"><ShieldCheck size={10} /> Authenticated approver</span>
+          <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary"><ShieldCheck size={10} /> Authenticated approver</span>
         </div>
       )}
 
@@ -161,7 +161,7 @@ function DecisionDialog({ row, action, onClose, onDone }: {
       else await rejectRequest(row, approver.trim(), remarks);
       toast.success(`Request ${action === "approve" ? "approved" : "rejected"}`);
       onDone();
-    } catch (e: unknown) { toast.error("Failed", { description: errorMessage(e) }); }
+    } catch (e: unknown) { toast.error("Failed", { description: staffMessage(e) }); }
     finally { setBusy(false); }
   }
 

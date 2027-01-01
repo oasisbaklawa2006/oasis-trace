@@ -93,7 +93,7 @@
 
   * { @apply border-border; }
   body {
-    @apply bg-background text-foreground antialiased;
+    @apply bg-background text-foreground antialiased tabular-nums;
     font-feature-settings: "ss01", "cv11";
   }
   html { font-family: ui-sans-serif, system-ui, -apple-system, "SF Pro Display", "Inter", sans-serif; }
