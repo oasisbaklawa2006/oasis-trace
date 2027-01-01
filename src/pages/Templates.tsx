@@ -113,7 +113,7 @@ export default function Templates() {
 
   return (
     <div>
-      <PageHeader eyebrow="Setup" title="Label Template Library" description="Preset sizes only — width ≤ 100 mm, length ≤ 150 mm. Drag/drop designer is phase 2." />
+      <PageHeader eyebrow="Setup" title="Label Template Library" description="Preset sizes only — width ≤ 100 mm, length ≤ 150 mm." />
       <div className="grid gap-6 lg:grid-cols-5">
         <div className="ols-card p-5 lg:col-span-2">
           <h2 className="mb-3 text-sm font-semibold">Templates</h2>
@@ -150,7 +150,7 @@ export default function Templates() {
             <Toggle label="Show grid" checked={showGrid} onChange={setShowGrid} />
             <div>
               <div className="mb-1 flex justify-between text-xs"><span className="text-muted-foreground">Font scale</span><span className="font-mono">{scale[0].toFixed(1)}×</span></div>
-              <Slider value={scale} onValueChange={setScale} min={0.6} max={1.6} step={0.1} />
+              <Slider label="Font scale" value={scale} onValueChange={setScale} min={0.6} max={1.6} step={0.1} />
             </div>
             <div>
               <div className="mb-1 flex justify-between text-xs"><span className="text-muted-foreground">Rotation</span><span className="font-mono">{rotation}°</span></div>

@@ -99,7 +99,7 @@ export default function Traceability() {
               className={cn("font-mono", quickScan && "h-14 text-lg")}
               autoFocus
             />
-            <Button onClick={() => results[0] && pick(results[0])}><Search size={16} /></Button>
+            <Button aria-label="Search" onClick={() => results[0] && pick(results[0])}><Search size={16} /></Button>
           </div>
           <Button variant={quickScan ? "default" : "outline"} size="sm" onClick={() => setQuickScan(v => !v)}>
             <Zap size={14} className="mr-1" /> Quick scan

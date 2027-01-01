@@ -1,6 +1,8 @@
 import { Link, Outlet, useLocation } from "react-router-dom";
 import { Loader2, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useDeviceSurface } from "@/context/DeviceSurfaceContext";
+import { runtimeRouteAccessForSurface } from "@/lib/deviceSurfaceRuntimePolicy";
 import { useOlsSession } from "@/hooks/useOlsSession";
 import { canOpenScreen } from "@/lib/screenAccess";
 import { supabaseConfigured } from "@/lib/supabase";
@@ -9,6 +11,8 @@ import { supabaseConfigured } from "@/lib/supabase";
 export default function RoleRouteGuard() {
   const { roles, rolesKnown, rolesSettled } = useOlsSession();
   const { pathname } = useLocation();
+  const { surface } = useDeviceSurface();
+  const wallScreens = roles.includes("display") && runtimeRouteAccessForSurface("/tv/gate", surface).allowed;
 
   if (!supabaseConfigured || canOpenScreen(roles, pathname)) return <Outlet />;
 
@@ -29,6 +33,12 @@ export default function RoleRouteGuard() {
       <p className="text-sm text-muted-foreground">
         {rolesKnown ? "Ask an administrator if you need it for your work." : "Check the connection, then try again."}
       </p>
+      {rolesKnown && wallScreens && (
+        <div className="flex flex-wrap justify-center gap-2">
+          <Button asChild><Link to="/tv/gate">Open Gate TV</Link></Button>
+          <Button asChild variant="outline"><Link to="/tv/dispatch">Open Dispatch TV</Link></Button>
+        </div>
+      )}
       {!rolesKnown ? (
         <Button
           onClick={() => {

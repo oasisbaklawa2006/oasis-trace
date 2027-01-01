@@ -189,8 +189,8 @@ export default function GateScan() {
               aria-label="Gate scan barcode input"
               className="h-14 font-mono text-lg"
             />
-            <Button onClick={() => { void submit(); }} className="h-14 px-6 bg-gradient-primary text-primary-foreground"><ScanLine size={20} /></Button>
-            <Button variant="outline" className="h-14 px-3" onClick={() => { setFeedbackEnabled(!isFeedbackEnabled()); location.reload(); }} title="Toggle scan beep + vibration">
+            <Button aria-label="Submit scan" onClick={() => { void submit(); }} className="h-14 px-6 bg-gradient-primary text-primary-foreground"><ScanLine size={20} /></Button>
+            <Button variant="outline" className="h-14 px-3" onClick={() => { setFeedbackEnabled(!isFeedbackEnabled()); location.reload(); }} title="Toggle scan beep + vibration" aria-label="Toggle scan beep and vibration">
               {isFeedbackEnabled() ? <Volume2 size={18} /> : <VolumeX size={18} />}
             </Button>
           </div>

@@ -4,6 +4,7 @@
 // to local demo data. Demo storage is available only when Supabase is explicitly
 // not configured. Adds: timeout, retry-on-network, friendly duplicate handling,
 // online/offline detection.
+import { endRead, startRead } from "@/lib/loadStatus";
 import { liveInsert, liveUpdate } from "@/lib/liveWrites";
 import { supabase, supabaseConfigured } from "./supabase";
 import { demo } from "./demoStore";
@@ -101,6 +102,7 @@ export async function probeLiveMode(): Promise<boolean> {
 
 export async function listTable<T = unknown>(table: string, opts?: { order?: string; limit?: number }): Promise<T[]> {
   if (supabaseConfigured && supabase) {
+    startRead();
     try {
       const data = await withRetry(async () => {
         let q = supabase!.from(table).select("*");
@@ -111,10 +113,12 @@ export async function listTable<T = unknown>(table: string, opts?: { order?: str
         return data as T[];
       });
       setMode("live");
+      endRead(table, true);
       return data;
     } catch (e: unknown) {
       const message = errorMessage(e);
       setMode("error", message);
+      endRead(table, false);
       console.error(`[ols] read ${table} failed in live mode:`, message);
       throw new Error(`Cannot read authoritative database state: ${message}.`);
     }
@@ -133,6 +137,7 @@ export async function listTableStrict<T = unknown>(
   if (!supabaseConfigured || !supabase) {
     throw new Error("Authoritative Trace read requires a configured Supabase backend.");
   }
+  startRead();
   try {
     const data = await withRetry(async () => {
       let q = supabase!.from(table).select("*");
@@ -143,10 +148,12 @@ export async function listTableStrict<T = unknown>(
       return data as T[];
     });
     setMode("live");
+    endRead(table, true);
     return data;
   } catch (e: unknown) {
     const message = errorMessage(e);
     setMode("error", message);
+    endRead(table, false);
     console.error(`[ols] strict read ${table} failed in live mode:`, message);
     throw new Error(`Cannot read authoritative database state: ${message}.`);
   }
@@ -166,6 +173,7 @@ function normalizeCountFilters(filters?: CountFilter | CountFilter[]): CountFilt
 export async function countTable(table: string, filters?: CountFilter | CountFilter[]): Promise<number> {
   const normalized = normalizeCountFilters(filters);
   if (supabaseConfigured && supabase) {
+    startRead();
     try {
       const count = await withRetry(async () => {
         let q = supabase!.from(table).select("*", { count: "exact", head: true });
@@ -179,10 +187,12 @@ export async function countTable(table: string, filters?: CountFilter | CountFil
         return count ?? 0;
       });
       setMode("live");
+      endRead(table, true);
       return count;
     } catch (e: unknown) {
       const message = errorMessage(e);
       setMode("error", message);
+      endRead(table, false);
       console.error(`[ols] count ${table} failed in live mode:`, message);
       throw new Error(`Cannot read count from database: ${message}`);
     }
@@ -293,10 +303,14 @@ export const sourceLabel = supabaseConfigured ? "Supabase" : "Local demo";
  */
 export async function refreshReferenceCache(): Promise<void> {
   if (!supabaseConfigured || !supabase) return;
+  startRead();
   try {
     const { error } = await withTimeout(supabase.rpc("trace_refresh_reference_cache_v1"));
     if (error) console.warn("Reference list refresh failed", error.message);
   } catch (e) {
     console.warn("Reference list refresh failed", errorMessage(e, "unknown error"));
+  } finally {
+    // A failed refresh only leaves the lists as they were; the reads that follow report their own failures.
+    endRead("reference-lists", true);
   }
 }
