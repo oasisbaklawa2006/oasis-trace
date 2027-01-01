@@ -1,13 +1,15 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 import { expect, it } from "vitest";
 
 // Source order is reading order on these screens. PageHeader renders the page's h1.
-const files = ["src/pages", "src/components"].flatMap((dir) =>
-  readdirSync(dir).filter((f) => f.endsWith(".tsx") && !f.includes(".test.")).map((f) => join(dir, f)));
+const pages = Object.entries(
+  import.meta.glob<string>(["./*.tsx", "!./*.test.tsx"], { query: "?raw", import: "default", eager: true }),
+);
+const emptyState = Object.values(
+  import.meta.glob<string>("../components/EmptyState.tsx", { query: "?raw", import: "default", eager: true }),
+);
 
-it.each(files.filter((f) => f.startsWith("src/pages")))("%s does not skip heading levels", (file) => {
-  const levels = [...readFileSync(file, "utf8").matchAll(/<h([1-6])[\s>]|<PageHeader[\s>]/g)].map((m) => Number(m[1] ?? 1));
+it.each(pages)("%s does not skip heading levels", (_file, source) => {
+  const levels = [...source.matchAll(/<h([1-6])[\s>]|<PageHeader[\s>]/g)].map((m) => Number(m.at(1) || 1));
   let previous = 0;
   for (const level of levels) {
     expect(level - previous).toBeLessThanOrEqual(1);
@@ -17,5 +19,5 @@ it.each(files.filter((f) => f.startsWith("src/pages")))("%s does not skip headin
 });
 
 it("the empty state sits directly under a page title", () => {
-  expect(readFileSync("src/components/EmptyState.tsx", "utf8")).toContain("<h2");
+  expect(emptyState.join("")).toMatch(/<h2\b/);
 });

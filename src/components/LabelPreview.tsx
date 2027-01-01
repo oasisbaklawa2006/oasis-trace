@@ -74,17 +74,25 @@ export function LabelPreview({
   useLayoutEffect(() => {
     const el = fitRef.current;
     if (!el) return;
-    const measure = () => setAvailable(el.clientWidth);
+    const measure = () => {
+      setAvailable(el.clientWidth);
+    };
     measure();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(measure);
     observer.observe(el);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+    };
   }, []);
 
   useEffect(() => {
-    const start = () => setPrinting(true);
-    const end = () => setPrinting(false);
+    const start = () => {
+      setPrinting(true);
+    };
+    const end = () => {
+      setPrinting(false);
+    };
     window.addEventListener("beforeprint", start);
     window.addEventListener("afterprint", end);
     return () => {

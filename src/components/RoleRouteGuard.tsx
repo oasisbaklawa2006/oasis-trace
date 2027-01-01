@@ -30,7 +30,13 @@ export default function RoleRouteGuard() {
         {rolesKnown ? "Ask an administrator if you need it for your work." : "Check the connection, then try again."}
       </p>
       {!rolesKnown ? (
-        <Button onClick={() => window.location.reload()}>Try again</Button>
+        <Button
+          onClick={() => {
+            window.location.reload();
+          }}
+        >
+          Try again
+        </Button>
       ) : canOpenScreen(roles, "/") && (
         <Button asChild><Link to="/">Open Dashboard</Link></Button>
       )}
