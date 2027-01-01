@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ageLabel, buildOrderBoard, gateOwner, scanContext } from "./tvBoard";
+import { ageLabel, buildOrderBoard, cardHeight, gateOwner, layoutBoard, scanContext } from "./tvBoard";
 import type { Carton, GateScanRow, OrderCache, ShippingLabelRow } from "./types";
 
 const carton = (carton_no: string, status: string, extra: Partial<Carton> = {}): Carton => ({
@@ -62,4 +62,34 @@ it("finds the order behind a scan through its shipping label and carton", () => 
     orderNo: "SO-1", customer: "Al Manzil", cartonNo: "C1", vehicle: "DL01AB1234",
   });
   expect(scanContext({ id: "x", result: "red", qr_ref: "??" }, labels, [], orders)).toEqual({});
+});
+
+describe("layoutBoard", () => {
+  const order = (orderNo: string, cartons: number) =>
+    buildOrderBoard(Array.from({ length: cartons }, (_, i) => carton(`${orderNo}-${i}`, "packed", { order_ref: orderNo })), [], false)[0];
+  const names = (pages: ReturnType<typeof layoutBoard>) =>
+    pages.map((columns) => columns.map((column) => column.map((p) => p.card.orderNo)));
+
+  it("starts the next order under the one before it while there is room", () => {
+    expect(names(layoutBoard([order("A", 3), order("B", 3), order("C", 3)], 56, 4))).toEqual([[["A", "B"], ["C"]]]);
+  });
+
+  it("fills a gap under an earlier card with a later order that fits", () => {
+    expect(names(layoutBoard([order("A", 3), order("B", 10), order("C", 3)], 56, 4))).toEqual([[["A", "C"], ["B"]]]);
+  });
+
+  it("opens a new page when every column is full, keeping the order of urgency", () => {
+    expect(names(layoutBoard([order("A", 3), order("B", 3), order("C", 3)], 30, 2))).toEqual([[["A"], ["B"]], [["C"]]]);
+  });
+
+  it("shows only as many cartons as one column can hold", () => {
+    const [[[placed]]] = layoutBoard([order("A", 40)], 56, 4);
+    expect(placed.rows).toBeGreaterThan(7);
+    expect(placed.rows).toBeLessThan(40);
+    expect(cardHeight(placed.card, placed.rows)).toBeLessThanOrEqual(56);
+  });
+
+  it("has no pages without orders", () => {
+    expect(layoutBoard([], 56, 4)).toEqual([]);
+  });
 });

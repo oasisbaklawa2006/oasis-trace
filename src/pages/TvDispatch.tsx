@@ -6,14 +6,18 @@ import StaleNotice from "@/components/StaleNotice";
 import { useSerializedPoll } from "@/hooks/useSerializedPoll";
 import { supabaseConfigured } from "@/lib/supabase";
 import { useNow } from "@/hooks/useNow";
+import { useSizeInRem } from "@/hooks/useSizeInRem";
 import OrderCardView from "@/components/OrderCardView";
 import TvHeader from "@/components/TvHeader";
-import { buildOrderBoard } from "@/lib/tvBoard";
+import { buildOrderBoard, layoutBoard } from "@/lib/tvBoard";
 import type { Carton, OrderCache } from "@/lib/types";
 
 const REFRESH_MS = 10_000;
 const CARTON_LIMIT = 500;
-const CARDS_PER_PAGE = 4;
+/** Board of a 1920x1080 wall screen, used until the real one is measured. */
+const BOARD_REM = { width: 117, height: 55 };
+/** Narrower than this per column and carton numbers get cut off. */
+const COLUMN_MIN_REM = 27;
 
 /** Read-only dispatch kiosk surface — Trace TV role. */
 export default function TvDispatch() {
@@ -95,10 +99,13 @@ export default function TvDispatch() {
 
   const now = useNow();
   const board = buildOrderBoard(cartons, orders, total > cartons.length);
-  const pages = Math.max(1, Math.ceil(board.length / CARDS_PER_PAGE));
+  const [boardRef, boardSize] = useSizeInRem(BOARD_REM);
+  const columnCount = boardSize.width >= 4 * COLUMN_MIN_REM ? 4 : 3;
+  const layout = layoutBoard(board, boardSize.height, columnCount);
+  const pages = Math.max(1, layout.length);
   // Every open order gets a turn: the page moves on with each successful refresh.
   const page = Math.max(0, tick - 1) % pages;
-  const cards = board.slice(page * CARDS_PER_PAGE, (page + 1) * CARDS_PER_PAGE);
+  const columns = layout.at(page) ?? [];
   const counts = [
     ["Open orders", board.length],
     ["Packed / finance-ready", packed],
@@ -119,18 +126,24 @@ export default function TvDispatch() {
 
       {stale && <StaleNotice readAt={readAt} warning="Check the cartons before acting." />}
 
-      {cards.length > 0 ? (
-        <div className="grid min-h-0 flex-1 grid-cols-4 grid-rows-1 gap-4">
-          {cards.map((card) => <OrderCardView key={card.orderNo} card={card} now={now} />)}
-        </div>
-      ) : (
-        <p className="flex flex-1 items-center justify-center text-3xl text-muted-foreground">
-          {readAt ? "No open orders to dispatch." : stale ? "Cartons cannot be read." : "Loading orders…"}
-        </p>
-      )}
+      <div ref={boardRef} className="min-h-0 flex-1 overflow-hidden">
+        {columns.length > 0 ? (
+          <div className={`grid h-full items-start gap-4 ${columnCount === 4 ? "grid-cols-4" : "grid-cols-3"}`}>
+            {columns.map((column) => (
+              <div key={column[0].card.orderNo} className="flex max-h-full min-w-0 flex-col gap-4 overflow-hidden">
+                {column.map(({ card, rows }) => <OrderCardView key={card.orderNo} card={card} rows={rows} now={now} />)}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="flex h-full items-center justify-center text-3xl text-muted-foreground">
+            {readAt ? "No open orders to dispatch." : stale ? "Cartons cannot be read." : "Loading orders…"}
+          </p>
+        )}
+      </div>
 
       <footer className="mt-3 flex shrink-0 flex-wrap justify-between gap-x-6 text-xl text-muted-foreground">
-        <p>Held first, then longest waiting</p>
+        <p>Held and longest-waiting orders are placed first</p>
         {ordersFailed && <p>Customer and route details cannot be read.</p>}
         {total > cartons.length && <p>Built from the latest {cartons.length} of {total} cartons. Older ones are not shown.</p>}
         {pages > 1 && <p>Page {page + 1} of {pages} · changes every {REFRESH_MS / 1000}s</p>}

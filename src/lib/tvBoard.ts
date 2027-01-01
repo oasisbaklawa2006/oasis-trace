@@ -132,3 +132,46 @@ export function scanContext(
   };
   return Object.fromEntries(Object.entries(found).filter(([, v]) => v));
 }
+
+/**
+ * Card heights in rem, matching OrderCardView. The wall screen scales its root font with
+ * the panel, so one set of figures serves 1080p and 4K.
+ */
+const CARD = { border: 0.125, head: 7.25, route: 1.75, progress: 2.75, row: 2.625, more: 1.75, next: 4.375, nextLine: 1.75, gap: 1 };
+const NEXT_ONE_LINE = 28;
+
+export function cardHeight(card: OrderCard, rows: number): number {
+  const more = card.cartons.length > rows || card.notStarted > 0;
+  return CARD.border + CARD.head + (card.route ? CARD.route : 0) + CARD.progress + rows * CARD.row +
+    (more ? CARD.more : 0) + CARD.next + (`Next: ${card.next}`.length > NEXT_ONE_LINE ? CARD.nextLine : 0);
+}
+
+export interface PlacedCard {
+  card: OrderCard;
+  /** Carton rows to show; the rest are counted on the card. */
+  rows: number;
+}
+
+/**
+ * Stacks cards down the columns of a page. Cards are taken most urgent first; each goes to the
+ * first column with room for it, so a short later order can fill the gap under an earlier one.
+ */
+export function layoutBoard(cards: OrderCard[], height: number, columns: number): PlacedCard[][][] {
+  const pages: { used: number; cards: PlacedCard[] }[][] = [];
+  for (const card of cards) {
+    let rows = card.cartons.length;
+    while (rows > 1 && cardHeight(card, rows) > height) rows -= 1;
+    const size = cardHeight(card, rows);
+    const page = pages.at(-1);
+    const column = page?.find((c) => c.used + CARD.gap + size <= height);
+    if (column) {
+      column.cards.push({ card, rows });
+      column.used += CARD.gap + size;
+    } else if (page && page.length < columns) {
+      page.push({ used: size, cards: [{ card, rows }] });
+    } else {
+      pages.push([{ used: size, cards: [{ card, rows }] }]);
+    }
+  }
+  return pages.map((page) => page.map((column) => column.cards));
+}
