@@ -262,7 +262,7 @@ export default function GateScan() {
         </div>
 
         <div className="ols-card p-5">
-          <h3 className="mb-3 text-sm font-semibold">Last 10 scans</h3>
+          <h2 className="mb-3 text-sm font-semibold">Last 10 scans</h2>
           {history.length === 0 ? <p className="text-sm text-muted-foreground">None.</p> : (
             <ul className="space-y-1.5">
               {history.map(h => (

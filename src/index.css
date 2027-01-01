@@ -119,6 +119,7 @@
   .ols-fast-scan input { @apply h-16 text-2xl; }
   .ols-fast-scan button { @apply h-16 text-lg; }
   /* TV kiosk surfaces — high-contrast, large type for wall displays. */
+  html.tv-root { font-size: max(16px, min(0.8334vw, 1.4815vh)); }
   .tv-surface { @apply text-foreground; }
   .tv-surface h1 { @apply tracking-tight; }
 }

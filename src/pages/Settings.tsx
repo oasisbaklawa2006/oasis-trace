@@ -40,7 +40,7 @@ export default function Settings() {
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="ols-card p-5 lg:col-span-2">
-          <h3 className="mb-3 text-sm font-semibold">Permissions</h3>
+          <h2 className="mb-3 text-sm font-semibold">Permissions</h2>
           <div className="flex items-start gap-2 rounded-xl border border-warning/40 bg-warning/10 p-3 text-xs text-warning-foreground">
             <ShieldAlert size={14} className="mt-0.5 shrink-0" />
             <div>
@@ -59,7 +59,7 @@ export default function Settings() {
         <div className="ols-card p-5 lg:col-span-2">
           <div className="mb-3 flex items-center gap-2">
             <Link2 size={16} />
-            <h3 className="text-sm font-semibold">Central order binding</h3>
+            <h2 className="text-sm font-semibold">Central order binding</h2>
           </div>
           <p className="mb-4 text-xs text-muted-foreground">
             Reconcile <code className="font-mono">ols_orders_cache.external_ref</code> bindings so Central scan handoff
@@ -80,7 +80,7 @@ export default function Settings() {
         </div>
 
         <div className="ols-card p-5">
-          <h3 className="mb-3 text-sm font-semibold">System</h3>
+          <h2 className="mb-3 text-sm font-semibold">System</h2>
           <ul className="space-y-2 text-sm">
             <li className="flex justify-between"><span className="text-muted-foreground">Backend</span><span>{supabaseConfigured ? "Supabase (Oasis Central)" : "Local demo"}</span></li>
             <li className="flex justify-between"><span className="text-muted-foreground">Schema prefix</span><code className="text-xs">ols_</code></li>
@@ -94,7 +94,7 @@ export default function Settings() {
           {/* Scan audio + haptics */}
           <div className="mt-5 rounded-xl border bg-surface p-4">
             <div className="mb-3 flex items-center justify-between">
-              <h4 className="text-sm font-semibold">Scan feedback</h4>
+              <h3 className="text-sm font-semibold">Scan feedback</h3>
               <Button
                 variant={muted ? "destructive" : "outline"} size="sm"
                 onClick={() => { const next = !muted; setMuted(next); setMutedState(next); }}

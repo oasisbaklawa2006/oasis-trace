@@ -126,7 +126,7 @@ export default function DPL() {
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="ols-card p-5">
-          <h3 className="mb-3 text-sm font-semibold">Generate DPL</h3>
+          <h2 className="mb-3 text-sm font-semibold">Generate DPL</h2>
           <Label className="mb-1.5 block text-xs text-muted-foreground">Order</Label>
           <Select value={orderRef} onValueChange={setOrderRef}>
             <SelectTrigger><SelectValue placeholder="Select order" /></SelectTrigger>
@@ -182,7 +182,7 @@ export default function DPL() {
               </section>
 
               <section>
-                <h3 className="ols-section-title mb-2">SKU Rollup</h3>
+                <h2 className="ols-section-title mb-2">SKU Rollup</h2>
                 <table className="w-full text-xs">
                   <thead className="bg-secondary text-left uppercase tracking-wider">
                     <tr><th className="px-2 py-1.5">SKU</th><th className="px-2 py-1.5">Product</th><th className="px-2 py-1.5 text-right">Qty</th><th className="px-2 py-1.5 text-right">Net kg</th></tr>
@@ -208,7 +208,7 @@ export default function DPL() {
               </section>
 
               <section className="mt-5">
-                <h3 className="ols-section-title mb-2">Cartons</h3>
+                <h2 className="ols-section-title mb-2">Cartons</h2>
                 <table className="w-full text-xs">
                   <thead className="bg-secondary text-left uppercase tracking-wider">
                     <tr><th className="px-2 py-2">#</th><th className="px-2 py-2">Carton barcode</th><th className="px-2 py-2">SKU summary</th><th className="px-2 py-2 text-right">Qty</th><th className="px-2 py-2 text-right">Net kg</th><th className="px-2 py-2 text-right">Gross kg</th></tr>

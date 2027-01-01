@@ -251,7 +251,7 @@ export default function ProductionEntry() {
 
       <div className="grid gap-6 lg:grid-cols-5">
         <div className="ols-card p-5 lg:col-span-3">
-          <h3 className="mb-4 text-sm font-semibold">Batch details</h3>
+          <h2 className="mb-4 text-sm font-semibold">Batch details</h2>
           <div className="grid gap-4 md:grid-cols-2">
             <Field label="Department">
               <Select value={form.department_id} onValueChange={v => update("department_id", v)}>
@@ -311,7 +311,7 @@ export default function ProductionEntry() {
         </div>
 
         <div className="ols-card p-5 lg:col-span-2">
-          <h3 className="mb-3 text-sm font-semibold">Live label preview · 75 × 50 mm</h3>
+          <h2 className="mb-3 text-sm font-semibold">Live label preview · 75 × 50 mm</h2>
           <div className="flex justify-center py-3">
             <LabelPreview
               widthMm={75} heightMm={50}
@@ -346,7 +346,7 @@ export default function ProductionEntry() {
       </div>
 
       <section className="mt-8 ols-card p-5">
-        <h3 className="mb-3 text-sm font-semibold">Recent production labels</h3>
+        <h2 className="mb-3 text-sm font-semibold">Recent production labels</h2>
         {recent.length === 0 ? (
           <p className="py-6 text-center text-sm text-muted-foreground">Nothing yet. Create your first batch above.</p>
         ) : (

@@ -117,7 +117,7 @@ export default function FinancePI() {
 
       <div className="grid gap-6 lg:grid-cols-5">
         <div className="ols-card p-5 lg:col-span-2">
-          <h3 className="mb-3 text-sm font-semibold">Scan carton</h3>
+          <h2 className="mb-3 text-sm font-semibold">Scan carton</h2>
           <div className="flex gap-2">
             <Input
               value={scan} onChange={e => setScan(e.target.value)}

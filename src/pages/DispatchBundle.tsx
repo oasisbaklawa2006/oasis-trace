@@ -82,7 +82,7 @@ export default function DispatchBundle() {
           <PrintSheet pageBreakAfter>
             <div className="text-center">
               <p className="text-[10px] font-semibold tracking-[0.3em] text-muted-foreground">OASIS BAKLAWA</p>
-              <h1 className="mt-2 text-3xl font-semibold">Dispatch Bundle</h1>
+              <h2 className="mt-2 text-3xl font-semibold">Dispatch Bundle</h2>
               <p className="mt-1 text-sm text-muted-foreground">{bundle.dpl.order_ref} · {bundle.dpl.customer_name}</p>
               <p className="mt-8 font-mono text-lg">{bundle.dpl.dpl_no}</p>
               <p className="text-xs text-muted-foreground">Generated {new Date().toLocaleString()}</p>

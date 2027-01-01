@@ -14,7 +14,9 @@ import {
   subscribeScanQueue,
   unregisterScanQueueSessionProvider,
 } from "@/lib/scanSubmitQueue";
-import { signOut, useAuthSession } from "@/lib/auth";
+import { signOut } from "@/lib/auth";
+import { useOlsSession } from "@/hooks/useOlsSession";
+import { canOpenScreen } from "@/lib/screenAccess";
 import { cn } from "@/lib/utils";
 import { useDeviceSurface } from "@/context/DeviceSurfaceContext";
 import { runtimeRouteAccessForSurface } from "@/lib/deviceSurfaceRuntimePolicy";
@@ -48,10 +50,11 @@ export default function AppShell() {
   const [online, setOnline] = useState(true);
   const [pendingQueue, setPendingQueue] = useState(0);
   const [pendingScanQueue, setPendingScanQueue] = useState(0);
-  const { session } = useAuthSession();
+  const { session, roles } = useOlsSession();
   const { surface, readOnly } = useDeviceSurface();
   const location = useLocation();
-  const visibleNav = NAV.filter(item => runtimeRouteAccessForSurface(item.to, surface).allowed);
+  const visibleNav = NAV.filter(item =>
+    runtimeRouteAccessForSurface(item.to, surface).allowed && (!supabaseConfigured || canOpenScreen(roles, item.to)));
   useEffect(() => setOpen(false), [location.pathname]);
   useEffect(() => {
     const off = subscribeMode((m, err) => { setMode(m); setModeError(err); });
