@@ -18,7 +18,9 @@ export default function TvLayout() {
 
   useEffect(() => {
     const stopOnline = subscribeOnline(setOnline);
-    const stopMode = subscribeMode((mode) => setReadFailed(mode === "error"));
+    const stopMode = subscribeMode((mode) => {
+      setReadFailed(mode === "error");
+    });
     return () => {
       stopOnline();
       stopMode();

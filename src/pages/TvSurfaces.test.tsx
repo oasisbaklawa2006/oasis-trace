@@ -8,6 +8,8 @@ import TvDispatch from "./TvDispatch";
 vi.mock("@/lib/supabase", () => ({ supabaseConfigured: false, supabase: null }));
 vi.mock("@/lib/data", () => ({
   getMode: () => "demo",
+  subscribeOnline: () => () => {},
+  subscribeMode: () => () => {},
   countTable: vi.fn(async () => 3),
   listTable: vi.fn(async (table: string) =>
     table === "ols_gate_scans"
