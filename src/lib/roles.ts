@@ -15,6 +15,7 @@ export type OlsRole =
   | "finance"
   | "packing"
   | "operations"
+  | "store"
   | "display";
 
 const SUBMIT_ROLES: OlsRole[] = ["admin", "dispatch", "security"];
@@ -63,6 +64,10 @@ const FROM_CORE: Record<string, OlsRole> = {
   FINANCE_EXEC: "finance",
   // Screen access only: deliberately not "dispatch", which may submit scans to Central.
   OPERATIONS_MANAGER: "operations",
+  STORE_INCHARGE: "store",
+  STORE_READY_GOODS: "store",
+  RGS_ADMIN: "store",
+  INVENTORY_MANAGER: "store",
   TV_DISPLAY: "display",
   TV_ASSEMBLY: "display",
   TV_READY: "display",

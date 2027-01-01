@@ -4,14 +4,14 @@
  */
 import type { OlsRole } from "@/lib/roles";
 
-const STAFF: OlsRole[] = ["production", "packing", "dispatch", "security", "finance", "operations"];
+const STAFF: OlsRole[] = ["production", "packing", "dispatch", "security", "finance", "operations", "store"];
 
 /** `admin` opens every listed screen and is not repeated here. */
 const SCREEN_ROLES: Record<string, OlsRole[]> = {
   "/": STAFF,
   "/trace": STAFF,
   "/production": ["production", "operations"],
-  "/stock": ["production", "operations"],
+  "/stock": ["production", "operations", "store"],
   "/cartons": ["packing", "dispatch", "operations"],
   "/dpl": ["packing", "dispatch", "operations"],
   "/finance": ["finance"],
@@ -24,7 +24,7 @@ const SCREEN_ROLES: Record<string, OlsRole[]> = {
   "/print-logs": ["production", "packing", "dispatch", "finance", "operations"],
   "/reprints": [],
   "/templates": [],
-  "/reports": [],
+  "/reports": ["finance", "operations"],
   "/settings": [],
 };
 
