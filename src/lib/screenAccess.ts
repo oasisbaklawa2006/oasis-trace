@@ -17,7 +17,8 @@ const SCREEN_ROLES: Record<string, OlsRole[]> = {
   "/finance": ["finance"],
   "/dispatch": ["dispatch", "operations"],
   "/shipping": ["dispatch", "operations"],
-  "/gate": ["security", "dispatch"],
+  // Core accepts a gate scan or clearance only from Security (and admin).
+  "/gate": ["security"],
   "/tv/gate": ["security", "dispatch", "operations", "display"],
   "/tv/dispatch": ["dispatch", "operations", "display"],
   "/printers": ["production", "packing", "dispatch", "operations"],

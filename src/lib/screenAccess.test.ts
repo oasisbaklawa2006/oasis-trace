@@ -14,7 +14,7 @@ describe("screen access by role", () => {
     ["production", ["/", "/trace", "/production", "/stock", "/printers", "/print-logs"]],
     ["store", ["/", "/trace", "/stock"]],
     ["packing", ["/", "/trace", "/cartons", "/dpl", "/printers", "/print-logs"]],
-    ["dispatch", ["/", "/trace", "/cartons", "/dpl", "/dispatch", "/shipping", "/gate",
+    ["dispatch", ["/", "/trace", "/cartons", "/dpl", "/dispatch", "/shipping",
       "/tv/gate", "/tv/dispatch", "/printers", "/print-logs"]],
     ["security", ["/", "/trace", "/gate", "/tv/gate"]],
     ["finance", ["/", "/trace", "/finance", "/print-logs", "/reports"]],
