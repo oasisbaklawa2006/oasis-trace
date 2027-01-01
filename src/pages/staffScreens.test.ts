@@ -22,9 +22,10 @@ function controls(source: string): string[] {
     let depth = 0;
     let end = match.index;
     for (; end < source.length; end++) {
-      if (source[end] === "{") depth++;
-      else if (source[end] === "}") depth--;
-      else if (source[end] === ">" && depth === 0) break;
+      const char = source.charAt(end);
+      if (char === "{") depth++;
+      else if (char === "}") depth--;
+      else if (char === ">" && depth === 0) break;
     }
     return source.slice(match.index, end + 1);
   });
