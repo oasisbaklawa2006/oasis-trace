@@ -87,7 +87,7 @@ export default function Dashboard() {
             </div>
             <p className="ols-stat-num mt-3">{c.value}</p>
             <p className="mt-1 text-xs text-muted-foreground">{c.label}</p>
-            {c.hint && <p className="mt-0.5 text-xs text-muted-foreground/70">{c.hint}</p>}
+            {c.hint && <p className="mt-0.5 text-xs text-muted-foreground">{c.hint}</p>}
           </div>
         ))}
       </div>

@@ -124,7 +124,7 @@ export default function FinancePI() {
               onKeyDown={e => e.key === "Enter" && scanCarton()}
               placeholder="Scan carton barcode…" aria-label="Carton barcode input" className="font-mono" autoFocus
             />
-            <Button onClick={scanCarton} disabled={isSubmitting}><ScanBarcode size={16} /></Button>
+            <Button aria-label="Add carton" onClick={scanCarton} disabled={isSubmitting}><ScanBarcode size={16} /></Button>
           </div>
           {piError && (
             <div className="mt-3 rounded-md border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive">

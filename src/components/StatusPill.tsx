@@ -4,7 +4,7 @@ const MAP: Record<string, string> = {
   active: "bg-success/15 text-success",
   draft: "bg-muted text-muted-foreground",
   packed: "bg-primary/10 text-primary",
-  finance_received: "bg-accent/15 text-accent",
+  finance_received: "bg-accent/15 text-accent-foreground",
   invoiced: "bg-accent/20 text-accent-foreground",
   shipping_labelled: "bg-primary/15 text-primary",
   gate_cleared: "bg-success/15 text-success",

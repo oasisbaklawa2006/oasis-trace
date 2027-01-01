@@ -63,7 +63,7 @@ export default function Settings() {
             <ul className="space-y-1 text-xs">
               <li className="flex justify-between"><span>Total orders</span><span>{bindingReport.total}</span></li>
               <li className="flex justify-between text-success"><span>Bound</span><span>{bindingReport.bound}</span></li>
-              <li className="flex justify-between text-warning"><span>Unbound</span><span>{bindingReport.unbound}</span></li>
+              <li className="flex justify-between text-warning-foreground"><span>Unbound</span><span>{bindingReport.unbound}</span></li>
               <li className="flex justify-between text-destructive"><span>Invalid</span><span>{bindingReport.invalid}</span></li>
             </ul>
           )}
@@ -99,7 +99,7 @@ export default function Settings() {
                 <span className="text-muted-foreground">Volume</span>
                 <span className="font-mono">{vol}%</span>
               </div>
-              <Slider value={[vol]} min={0} max={100} step={5}
+              <Slider label="Scan volume" value={[vol]} min={0} max={100} step={5}
                 onValueChange={([v]) => { setVol(v); setVolume(v / 100); }} />
             </div>
             <div className="mt-3 grid grid-cols-2 gap-2">

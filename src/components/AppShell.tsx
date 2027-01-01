@@ -18,6 +18,8 @@ import { signOut } from "@/lib/auth";
 import { useOlsSession } from "@/hooks/useOlsSession";
 import { canOpenScreen } from "@/lib/screenAccess";
 import { cn } from "@/lib/utils";
+import LoadNotice from "@/components/LoadNotice";
+import { clearLoadFailures } from "@/lib/loadStatus";
 import { useDeviceSurface } from "@/context/DeviceSurfaceContext";
 import { runtimeRouteAccessForSurface } from "@/lib/deviceSurfaceRuntimePolicy";
 import { surfaceDisplayLabel } from "@/lib/deviceSurfaceContract";
@@ -55,7 +57,10 @@ export default function AppShell() {
   const location = useLocation();
   const visibleNav = NAV.filter(item =>
     runtimeRouteAccessForSurface(item.to, surface).allowed && (!supabaseConfigured || canOpenScreen(roles, item.to)));
-  useEffect(() => setOpen(false), [location.pathname]);
+  useEffect(() => {
+    setOpen(false);
+    clearLoadFailures();
+  }, [location.pathname]);
   useEffect(() => {
     const off = subscribeMode((m, err) => { setMode(m); setModeError(err); });
     const offOnline = subscribeOnline(setOnline);
@@ -112,7 +117,7 @@ export default function AppShell() {
         <nav className="px-3 pb-8">
           {Object.entries(grouped).map(([group, items]) => (
             <div key={group} className="mb-5">
-              <p className="mb-1 px-3 text-xs font-semibold uppercase tracking-[0.18em] text-sidebar-foreground/45">{group}</p>
+              <p className="mb-1 px-3 text-xs font-semibold uppercase tracking-[0.18em] text-sidebar-foreground/75">{group}</p>
               {items.map(({ to, label, icon: Icon }) => (
                 <NavLink
                   key={to}
@@ -134,15 +139,15 @@ export default function AppShell() {
             </div>
           ))}
         </nav>
-        <div className="space-y-2 px-6 pb-6 text-xs text-sidebar-foreground/55">
+        <div className="space-y-2 px-6 pb-6 text-xs text-sidebar-foreground/75">
           <div className="inline-flex items-center gap-1.5 rounded-full border border-sidebar-border/60 bg-sidebar-accent/40 px-2.5 py-1 text-xs font-semibold uppercase tracking-[0.12em] text-sidebar-foreground/80">
             {surfaceDisplayLabel(surface)}
           </div>
           <div className={cn(
             "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold uppercase tracking-[0.14em]",
-            mode === "live" ? "border-success/50 bg-success/15 text-success"
-              : mode === "error" ? "border-destructive/50 bg-destructive/15 text-destructive"
-              : "border-warning/50 bg-warning/15 text-warning"
+            mode === "live" ? "border-success/50 bg-success/15 text-emerald-300"
+              : mode === "error" ? "border-destructive/50 bg-destructive/15 text-red-300"
+              : "border-warning/50 bg-warning/15 text-amber-300"
           )}>
             <CircleDot size={10} />
             {mode === "live" ? "Live" : mode === "error" ? "Live Data Unavailable" : "Demo Mode"}
@@ -154,7 +159,7 @@ export default function AppShell() {
             >
               <LogOut size={12} />
               <span className="flex-1 truncate text-left">{session.user.email}</span>
-              <span className="opacity-60">Sign out</span>
+              <span>Sign out</span>
             </button>
           )}
         </div>
@@ -165,7 +170,7 @@ export default function AppShell() {
       <main className="lg:pl-72">
         {readOnly && (
           <div className="border-b bg-secondary/80 px-6 py-2 text-xs font-semibold text-secondary-foreground no-print">
-            Read-only display mode — write, scan, print, and manual sync controls are disabled on this surface.
+            View only on this device. Saving, scanning and printing are switched off here.
           </div>
         )}
         {!online && (
@@ -187,6 +192,7 @@ export default function AppShell() {
             )}
           </div>
         )}
+        <LoadNotice key={location.pathname} />
         {!supabaseConfigured && (
           <div className="border-b bg-warning/10 px-6 py-2 text-xs text-warning-foreground/80 no-print">
             Demo mode: sample data only. Nothing is saved to the live system.

@@ -368,7 +368,7 @@ export default function Cartonization() {
                       onKeyDown={e => e.key === "Enter" && verifyCartonIdentity()}
                       className="font-mono"
                     />
-                    <Button onClick={() => { void verifyCartonIdentity(); }} variant="secondary"><ScanBarcode size={16} /></Button>
+                    <Button aria-label="Verify carton" onClick={() => { void verifyCartonIdentity(); }} variant="secondary"><ScanBarcode size={16} /></Button>
                   </div>
                   <CentralPayloadPreview
                     title="Carton check for Central"
@@ -399,7 +399,7 @@ export default function Cartonization() {
                   className="font-mono"
                   autoFocus={!supportsCentralBarcode(carton.order_ref)}
                 />
-                <Button onClick={() => { void scanLabel(); }}><ScanBarcode size={16} /></Button>
+                <Button aria-label="Add scanned label" onClick={() => { void scanLabel(); }}><ScanBarcode size={16} /></Button>
               </div>
 
               <div className="mt-4">

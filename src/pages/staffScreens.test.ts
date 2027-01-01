@@ -36,8 +36,14 @@ it.each(sources)("%s names every form field", (_file, source) => {
 });
 
 it.each(sources)("%s shows no developer words", (_file, source) => {
-  const words = /VITE_|Supabase (?!Configured)|JWT|ols_roles|Idempotency key|Schema prefix|Migration file|local stub|embedding policy|Surface policy|Route not available|Physical device UAT|by Core|external_ref|dispatch_gate payload|identity payload|Legacy(?=[ /])/g;
+  const words = /VITE_|Supabase (?!Configured)|JWT|ols_roles|Idempotency key|Schema prefix|Migration file|local stub|embedding policy|Surface policy|Route not available|Physical device UAT|by Core|external_ref|dispatch_gate payload|identity payload|Legacy(?=[ /])|on this surface|phase 2/g;
   expect(shown(source).match(words)).toBeNull();
+});
+
+it.each(sources)("%s names every icon button and slider", (_file, source) => {
+  const iconOnly = [...source.matchAll(/<Button\b((?:[^>]|=>)*?)>\s*(?:<[A-Z]\w* [^<>]*\/>|\{[^{}"]*<[A-Z]\w* [^{}"]*\})\s*<\/Button>/g)];
+  expect(iconOnly.filter((m) => !/aria-label=/.test(m[1])).map((m) => m[0])).toEqual([]);
+  expect([...source.matchAll(/<Slider\b[^\n]*/g)].filter((m) => !/label=/.test(m[0])).map((m) => m[0])).toEqual([]);
 });
 
 it("keeps digits the same width everywhere", () => {

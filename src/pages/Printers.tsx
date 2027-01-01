@@ -191,11 +191,11 @@ function CalibrationDrawer({ printer, onClose, onSaved }: { printer: PrinterRow;
           </div>
           <div>
             <div className="mb-1 flex justify-between text-xs"><span className="text-muted-foreground">Darkness</span><span className="font-mono">{darkness[0]}</span></div>
-            <Slider value={darkness} onValueChange={setDarkness} min={0} max={15} step={1} />
+            <Slider label="Print darkness" value={darkness} onValueChange={setDarkness} min={0} max={15} step={1} />
           </div>
           <div>
             <div className="mb-1 flex justify-between text-xs"><span className="text-muted-foreground">Speed (in/s)</span><span className="font-mono">{speed[0]}</span></div>
-            <Slider value={speed} onValueChange={setSpeed} min={1} max={10} step={1} />
+            <Slider label="Print speed" value={speed} onValueChange={setSpeed} min={1} max={10} step={1} />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div><Label className="mb-1.5 block text-xs">Label gap (mm)</Label><Input aria-label="Label gap (mm)" value={gap} onChange={e => setGap(e.target.value)} type="number" step="0.5" min={0} /></div>

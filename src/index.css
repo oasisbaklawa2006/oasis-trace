@@ -23,7 +23,7 @@
     /* Deep teal */
     --primary: 188 78% 22%;
     --primary-foreground: 40 30% 96%;
-    --primary-glow: 186 65% 38%;
+    --primary-glow: 186 70% 28%;
 
     --secondary: 200 18% 94%;
     --secondary-foreground: 200 25% 18%;
@@ -36,11 +36,11 @@
     --accent-foreground: 200 30% 12%;
     --accent-soft: 42 60% 92%;
 
-    --success: 152 55% 35%;
+    --success: 152 60% 24%;
     --success-foreground: 0 0% 100%;
     --warning: 38 92% 50%;
     --warning-foreground: 30 30% 12%;
-    --destructive: 0 72% 48%;
+    --destructive: 0 72% 40%;
     --destructive-foreground: 0 0% 100%;
 
     --border: 210 18% 88%;
@@ -49,7 +49,7 @@
 
     --radius: 0.875rem;
 
-    --gradient-primary: linear-gradient(135deg, hsl(188 78% 22%), hsl(186 65% 38%));
+    --gradient-primary: linear-gradient(135deg, hsl(188 78% 22%), hsl(186 70% 28%));
     --gradient-gold: linear-gradient(135deg, hsl(40 55% 52%), hsl(38 70% 64%));
     --gradient-surface: linear-gradient(180deg, hsl(0 0% 100%), hsl(210 18% 96%));
 
@@ -68,7 +68,7 @@
   }
 
   .dark {
-    --background: 200 30% 8%;
+    --background: 220 16.7% 7.1%;
     --foreground: 40 20% 94%;
     --surface: 200 30% 11%;
     --surface-muted: 200 25% 14%;
@@ -89,6 +89,9 @@
     --border: 200 25% 18%;
     --input: 200 25% 18%;
     --ring: 186 70% 48%;
+    --success: 152 55% 55%;
+    --destructive: 0 85% 68%;
+    --warning: 38 92% 55%;
   }
 
   * { @apply border-border; }
@@ -96,6 +99,8 @@
     @apply bg-background text-foreground antialiased tabular-nums;
     font-feature-settings: "ss01", "cv11";
   }
+  /* Form controls do not inherit numeric style on their own. */
+  button, input, select, textarea { font-variant-numeric: inherit; }
   html { font-family: ui-sans-serif, system-ui, -apple-system, "SF Pro Display", "Inter", sans-serif; }
 }
 
@@ -114,6 +119,10 @@
   }
   .ols-section-title {
     @apply text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground;
+  }
+  /* Fingers, gloves: nothing tappable is shorter than 44px on touch screens. */
+  @media (pointer: coarse) {
+    a.inline-flex.whitespace-nowrap, button:not([role="switch"]):not([role="slider"]), input:not([type="checkbox"]):not([type="radio"]), [role="combobox"] { min-height: 44px; min-width: 44px; }
   }
   /* Mobile / handheld scanner mode — large tap targets, big result text. */
   .ols-fast-scan input { @apply h-16 text-2xl; }
