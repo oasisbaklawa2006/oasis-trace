@@ -5,15 +5,22 @@ import { useDocumentTitle } from "@/lib/documentTitle";
 import StaleNotice from "@/components/StaleNotice";
 import { useSerializedPoll } from "@/hooks/useSerializedPoll";
 import { supabaseConfigured } from "@/lib/supabase";
-import type { Carton } from "@/lib/types";
-import { PackageCheck, Truck } from "lucide-react";
+import { useNow } from "@/hooks/useNow";
+import OrderCardView from "@/components/OrderCardView";
+import TvHeader from "@/components/TvHeader";
+import { buildOrderBoard } from "@/lib/tvBoard";
+import type { Carton, OrderCache } from "@/lib/types";
 
 const REFRESH_MS = 10_000;
-const DETAIL_LIMIT = 12;
+const CARTON_LIMIT = 500;
+const CARDS_PER_PAGE = 4;
 
 /** Read-only dispatch kiosk surface — Trace TV role. */
 export default function TvDispatch() {
-  const [detailCartons, setDetailCartons] = useState<Carton[]>([]);
+  const [cartons, setCartons] = useState<Carton[]>([]);
+  const [orders, setOrders] = useState<OrderCache[]>([]);
+  const [ordersFailed, setOrdersFailed] = useState(false);
+  const [tick, setTick] = useState(0);
   const [packed, setPacked] = useState(0);
   const [dispatched, setDispatched] = useState(0);
   const [shippingReady, setShippingReady] = useState(0);
@@ -26,6 +33,14 @@ export default function TvDispatch() {
 
   const poll = useCallback(() => {
     void (async () => {
+      // Customer and route are extras: without them the cards still show the cartons.
+      // Read first, so the live/error mode below reflects the reads the screen depends on.
+      let orderRows: OrderCache[] | null;
+      try {
+        orderRows = await listTable<OrderCache>("ols_orders_cache", { order: "created_at", limit: CARTON_LIMIT });
+      } catch {
+        orderRows = null;
+      }
       try {
         const packedCount = await countTable("ols_cartons", {
           column: "status",
@@ -44,7 +59,7 @@ export default function TvDispatch() {
         });
         const recentCartons = await listTable<Carton>("ols_cartons", {
           order: "created_at",
-          limit: DETAIL_LIMIT,
+          limit: CARTON_LIMIT,
         });
         const allCount = await countTable("ols_cartons");
         if (supabaseConfigured && getMode() !== "live") {
@@ -57,7 +72,10 @@ export default function TvDispatch() {
         setPacked(packedCount);
         setDispatched(dispatchedCount);
         setShippingReady(shippingReadyCount);
-        setDetailCartons(recentCartons);
+        setCartons(recentCartons);
+        if (orderRows) setOrders(orderRows);
+        setOrdersFailed(!orderRows);
+        setTick((t) => t + 1);
         setDataSource(supabaseConfigured ? "live" : "demo");
         captureLeap13Evidence("tv-dispatch", "refresh", {
           packed: packedCount,
@@ -75,44 +93,48 @@ export default function TvDispatch() {
 
   useSerializedPoll(poll, REFRESH_MS);
 
+  const now = useNow();
+  const board = buildOrderBoard(cartons, orders, total > cartons.length);
+  const pages = Math.max(1, Math.ceil(board.length / CARDS_PER_PAGE));
+  // Every open order gets a turn: the page moves on with each successful refresh.
+  const page = Math.max(0, tick - 1) % pages;
+  const cards = board.slice(page * CARDS_PER_PAGE, (page + 1) * CARDS_PER_PAGE);
+  const counts = [
+    ["Open orders", board.length],
+    ["Packed / finance-ready", packed],
+    ["Labels to dispatch", shippingReady],
+    ["Dispatched cartons", dispatched],
+  ] as const;
+
   return (
     <div className="flex h-full flex-col p-6 tv-surface">
-      <header className="mb-4 shrink-0">
-        <p className="text-xl font-semibold tracking-[0.2em] text-muted-foreground">OASIS TRACE</p>
-        <h1 className="text-4xl font-bold">Dispatch — {stale ? "Not updating" : !readAt ? "Loading" : dataSource === "live" ? "Live" : "Demo"}</h1>
-      </header>
+      <TvHeader title={`Dispatch — ${stale ? "Not updating" : !readAt ? "Loading" : dataSource === "live" ? "Live" : "Demo"}`} now={now}>
+        {counts.map(([label, value]) => (
+          <div key={label} className="text-right">
+            <p className="text-4xl font-bold">{readAt ? value : "—"}</p>
+            <p className="text-xl text-muted-foreground">{label}</p>
+          </div>
+        ))}
+      </TvHeader>
 
       {stale && <StaleNotice readAt={readAt} warning="Check the cartons before acting." />}
 
-      <div className="mb-4 grid shrink-0 grid-cols-3 gap-4">
-        <div className="rounded-2xl border-2 border-primary/30 bg-primary/5 p-6 text-center">
-          <PackageCheck size={48} className="mx-auto mb-2 text-primary" />
-          <p className="text-5xl font-bold">{readAt ? packed : "—"}</p>
-          <p className="text-xl text-muted-foreground">Packed / finance-ready</p>
+      {cards.length > 0 ? (
+        <div className="grid min-h-0 flex-1 grid-cols-4 grid-rows-1 gap-4">
+          {cards.map((card) => <OrderCardView key={card.orderNo} card={card} now={now} />)}
         </div>
-        <div className="rounded-2xl border-2 border-warning/30 bg-warning/5 p-6 text-center">
-          <Truck size={48} className="mx-auto mb-2 text-warning" />
-          <p className="text-5xl font-bold">{readAt ? shippingReady : "—"}</p>
-          <p className="text-xl text-muted-foreground">Shipping labels active</p>
-        </div>
-        <div className="rounded-2xl border-2 border-success/30 bg-success/5 p-6 text-center">
-          <Truck size={48} className="mx-auto mb-2 text-success" />
-          <p className="text-5xl font-bold">{readAt ? dispatched : "—"}</p>
-          <p className="text-xl text-muted-foreground">Dispatched cartons</p>
-        </div>
-      </div>
-
-      {total > detailCartons.length && (
-        <p className="mb-2 shrink-0 text-xl text-muted-foreground">Latest {detailCartons.length} of {total} cartons</p>
+      ) : (
+        <p className="flex flex-1 items-center justify-center text-3xl text-muted-foreground">
+          {readAt ? "No open orders to dispatch." : stale ? "Cartons cannot be read." : "Loading orders…"}
+        </p>
       )}
-      <div className="grid min-h-0 flex-1 auto-rows-fr grid-cols-2 gap-2">
-        {detailCartons.map(c => (
-          <div key={c.id} className="flex items-center justify-between rounded-xl border px-4">
-            <span className="font-mono font-semibold">{c.carton_no}</span>
-            <span className="text-xl uppercase text-muted-foreground">{c.status.replace(/_/g, " ")}</span>
-          </div>
-        ))}
-      </div>
+
+      <footer className="mt-3 flex shrink-0 flex-wrap justify-between gap-x-6 text-xl text-muted-foreground">
+        <p>Held first, then longest waiting</p>
+        {ordersFailed && <p>Customer and route details cannot be read.</p>}
+        {total > cartons.length && <p>Built from the latest {cartons.length} of {total} cartons. Older ones are not shown.</p>}
+        {pages > 1 && <p>Page {page + 1} of {pages} · changes every {REFRESH_MS / 1000}s</p>}
+      </footer>
     </div>
   );
 }
