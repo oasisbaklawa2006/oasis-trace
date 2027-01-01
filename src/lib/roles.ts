@@ -13,7 +13,9 @@ export type OlsRole =
   | "security"
   | "production"
   | "finance"
-  | "packing";
+  | "packing"
+  | "operations"
+  | "display";
 
 const SUBMIT_ROLES: OlsRole[] = ["admin", "dispatch", "security"];
 const REPRINT_APPROVE_ROLES: OlsRole[] = ["admin"];
@@ -49,6 +51,23 @@ const FROM_CORE: Record<string, OlsRole> = {
   DISPATCH_INCHARGE: "dispatch",
   SECURITY_CONTROL: "security",
   GATE_SECURITY: "security",
+  PRODUCTION: "production",
+  PRODUCTION_HEAD: "production",
+  PRODUCTION_MANAGER: "production",
+  PACKING: "packing",
+  PACKING_SUPERVISOR: "packing",
+  ASSEMBLY_SUPERVISOR: "packing",
+  ASSEMBLY_HEAD: "packing",
+  FINANCE: "finance",
+  FINANCE_HEAD: "finance",
+  FINANCE_EXEC: "finance",
+  // Screen access only: deliberately not "dispatch", which may submit scans to Central.
+  OPERATIONS_MANAGER: "operations",
+  TV_DISPLAY: "display",
+  TV_ASSEMBLY: "display",
+  TV_READY: "display",
+  TV_3PGS: "display",
+  TV_DRAGEES: "display",
 };
 
 const coreRoles = new Map<string, OlsRole[]>();
@@ -64,6 +83,11 @@ export async function loadCoreRoles(
   if (error || !Array.isArray(data)) return;
   const roles = data.map((key) => FROM_CORE[String(key).toUpperCase()]).filter((r): r is OlsRole => !!r);
   coreRoles.set(id, [...new Set(roles)]);
+}
+
+/** False while Core has not answered for an account whose token carries no roles. */
+export function olsRolesKnown(session: Session | null | undefined): boolean {
+  return getOlsRolesFromSession(session).length > 0 || coreRoles.has(session?.user?.id ?? "");
 }
 
 export function resolveOlsRoles(session: Session | null | undefined): OlsRole[] {

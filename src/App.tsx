@@ -7,6 +7,8 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import AppShell from "@/components/AppShell";
 import AuthGate from "@/components/AuthGate";
 import DeviceRouteGuard from "@/components/DeviceRouteGuard";
+import RoleRouteGuard from "@/components/RoleRouteGuard";
+import TvLayout from "@/components/TvLayout";
 import { DeviceSurfaceProvider } from "@/context/DeviceSurfaceContext";
 import Dashboard from "./pages/Dashboard";
 import ProductionEntry from "./pages/ProductionEntry";
@@ -39,7 +41,7 @@ const ReportsLazy = () => (
   </Suspense>
 );
 
-function AppRoutes() {
+export function AppRoutes() {
   const location = useLocation();
   return (
     <DeviceSurfaceProvider pathname={location.pathname}>
@@ -47,24 +49,32 @@ function AppRoutes() {
         <Route element={<AppShell />}>
           <Route path="/surface-blocked" element={<SurfaceBlocked />} />
           <Route element={<DeviceRouteGuard />}>
-            <Route path="/tv/gate" element={<TvGate />} />
-            <Route path="/tv/dispatch" element={<TvDispatch />} />
-            <Route path="/" element={<Dashboard />} />
-            <Route path="/production" element={<ProductionEntry />} />
-            <Route path="/stock" element={<StockUnits />} />
-            <Route path="/cartons" element={<Cartonization />} />
-            <Route path="/dpl" element={<DPL />} />
-            <Route path="/finance" element={<FinancePI />} />
-            <Route path="/dispatch" element={<DispatchBundle />} />
-            <Route path="/shipping" element={<ShippingLabel />} />
-            <Route path="/gate" element={<GateScan />} />
-            <Route path="/trace" element={<Traceability />} />
-            <Route path="/printers" element={<Printers />} />
-            <Route path="/templates" element={<Templates />} />
-            <Route path="/print-logs" element={<PrintLogs />} />
-            <Route path="/reprints" element={<Reprints />} />
-            <Route path="/reports" element={<ReportsLazy />} />
-            <Route path="/settings" element={<Settings />} />
+            <Route element={<RoleRouteGuard />}>
+              <Route path="/" element={<Dashboard />} />
+              <Route path="/production" element={<ProductionEntry />} />
+              <Route path="/stock" element={<StockUnits />} />
+              <Route path="/cartons" element={<Cartonization />} />
+              <Route path="/dpl" element={<DPL />} />
+              <Route path="/finance" element={<FinancePI />} />
+              <Route path="/dispatch" element={<DispatchBundle />} />
+              <Route path="/shipping" element={<ShippingLabel />} />
+              <Route path="/gate" element={<GateScan />} />
+              <Route path="/trace" element={<Traceability />} />
+              <Route path="/printers" element={<Printers />} />
+              <Route path="/templates" element={<Templates />} />
+              <Route path="/print-logs" element={<PrintLogs />} />
+              <Route path="/reprints" element={<Reprints />} />
+              <Route path="/reports" element={<ReportsLazy />} />
+              <Route path="/settings" element={<Settings />} />
+            </Route>
+          </Route>
+        </Route>
+        <Route element={<DeviceRouteGuard />}>
+          <Route element={<RoleRouteGuard />}>
+            <Route element={<TvLayout />}>
+              <Route path="/tv/gate" element={<TvGate />} />
+              <Route path="/tv/dispatch" element={<TvDispatch />} />
+            </Route>
           </Route>
         </Route>
         <Route path="*" element={<NotFound />} />

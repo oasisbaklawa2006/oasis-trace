@@ -106,7 +106,7 @@ export default function ShippingLabel() {
 
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="ols-card p-5">
-          <h3 className="mb-3 text-sm font-semibold">Cartons awaiting shipping label</h3>
+          <h2 className="mb-3 text-sm font-semibold">Cartons awaiting shipping label</h2>
           {labelError && (
             <div className="mb-3 rounded-md border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive">
               <strong>Label error:</strong> {labelError}
@@ -130,7 +130,7 @@ export default function ShippingLabel() {
         </section>
 
         <section className="ols-card p-5">
-          <h3 className="mb-3 text-sm font-semibold">Recent shipping labels · 100 × 150 mm</h3>
+          <h2 className="mb-3 text-sm font-semibold">Recent shipping labels · 100 × 150 mm</h2>
           {labels.length === 0 ? <p className="text-sm text-muted-foreground">None yet.</p> :
             <ul className="space-y-4">
               {labels.slice(0, 4).map(l => (
@@ -148,6 +148,7 @@ export default function ShippingLabel() {
                       barcode={l.shipping_no}
                       qr={l.qr_ref}
                       scale={0.45}
+                      className="mx-0 w-1/2 shrink-0"
                     />
                     <div className="flex-1 min-w-0">
                       <p className="font-mono text-sm font-semibold">{l.shipping_no}</p>

@@ -425,7 +425,7 @@ export default function Cartonization() {
         </div>
 
         <div className="ols-card p-5 lg:col-span-2">
-          <h3 className="mb-3 text-sm font-semibold">Carton label preview · 100 × 75 mm</h3>
+          <h2 className="mb-3 text-sm font-semibold">Carton label preview · 100 × 75 mm</h2>
           <div className="flex justify-center py-3">
             <LabelPreview
               widthMm={100} heightMm={75}
@@ -450,7 +450,7 @@ export default function Cartonization() {
       </div>
 
       <section className="mt-8 ols-card p-5">
-        <h3 className="mb-3 text-sm font-semibold">Recent cartons</h3>
+        <h2 className="mb-3 text-sm font-semibold">Recent cartons</h2>
         {recentCartons.length === 0 ? (
           <p className="py-6 text-center text-sm text-muted-foreground">No cartons yet.</p>
         ) : (

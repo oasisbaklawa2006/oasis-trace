@@ -1,4 +1,4 @@
-import { ReactNode, useMemo } from "react";
+import { ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Barcode } from "@/components/Barcode";
 import { QRCodeSVG } from "qrcode.react";
 import { mmToPx, qrTooDense, recommendedQrSizeMm, SAFE_AREA_MM, QUIET_ZONE_MM } from "@/lib/labelGeometry";
@@ -63,11 +63,58 @@ export function LabelPreview({
     return out;
   }, [showGrid, widthMm, heightMm, scale]);
 
+  // The label is laid out at its calibrated size and only drawn smaller when its card is narrower.
+  const quarter = Math.abs(rotation % 180) === 90;
+  const boxW = quarter ? hPx : wPx;
+  const boxH = quarter ? wPx : hPx;
+  const fitRef = useRef<HTMLDivElement>(null);
+  const [available, setAvailable] = useState(0);
+  const [printing, setPrinting] = useState(false);
+
+  useLayoutEffect(() => {
+    const el = fitRef.current;
+    if (!el) return;
+    const measure = () => setAvailable(el.clientWidth);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const start = () => setPrinting(true);
+    const end = () => setPrinting(false);
+    window.addEventListener("beforeprint", start);
+    window.addEventListener("afterprint", end);
+    return () => {
+      window.removeEventListener("beforeprint", start);
+      window.removeEventListener("afterprint", end);
+    };
+  }, []);
+
+  const fit = !printing && available > 0 ? Math.min(1, available / boxW) : 1;
+
   return (
-    <div className={cn("inline-block", className)} style={{ transform: `rotate(${rotation}deg)`, transformOrigin: "center center" }}>
+    <div
+      ref={fitRef}
+      data-label-fit
+      className={cn("relative mx-auto w-full min-w-0", className)}
+      style={{ maxWidth: boxW, height: boxH * fit }}
+    >
       <div
-        className="relative overflow-hidden rounded-md border bg-white text-foreground shadow-soft"
-        style={{ width: wPx, height: hPx }}
+        className={cn(
+          "overflow-hidden rounded-md border bg-white text-foreground shadow-soft",
+          // Out of flow, so the full-size sheet never widens the page or its grid column.
+          "absolute",
+          rotation ? "left-1/2 top-1/2" : "left-0 top-0",
+        )}
+        style={{
+          width: wPx,
+          height: hPx,
+          transform: rotation ? `translate(-50%, -50%) scale(${fit}) rotate(${rotation}deg)` : `scale(${fit})`,
+          transformOrigin: rotation ? "center center" : "top left",
+        }}
       >
         {gridLines}
         {showSafeArea && (

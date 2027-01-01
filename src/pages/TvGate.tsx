@@ -30,20 +30,20 @@ export default function TvGate() {
   const reds = history.length - greens;
 
   return (
-    <div className="min-h-screen bg-background p-6 tv-surface">
-      <header className="mb-6 flex items-center justify-between">
+    <div className="flex h-full flex-col p-6 tv-surface">
+      <header className="mb-4 shrink-0 flex items-center justify-between">
         <div>
-          <p className="text-sm font-semibold tracking-[0.2em] text-muted-foreground">OASIS TRACE</p>
+          <p className="text-xl font-semibold tracking-[0.2em] text-muted-foreground">OASIS TRACE</p>
           <h1 className="text-4xl font-bold">Gate Scan — Live</h1>
         </div>
-        <div className="text-right text-sm text-muted-foreground">
+        <div className="text-right text-xl text-muted-foreground">
           <p>Auto-refresh {REFRESH_MS / 1000}s</p>
           <p>{greens} cleared · {reds} held</p>
         </div>
       </header>
 
       <div
-        className={`mb-8 rounded-3xl border-4 p-12 text-center ${
+        className={`mb-4 flex min-h-0 flex-1 flex-col justify-center rounded-3xl border-4 p-6 text-center ${
           !latest ? "border-dashed border-border" :
           latest.result === "green" ? "border-success bg-success/10" : "border-destructive bg-destructive/10"
         }`}
@@ -65,7 +65,7 @@ export default function TvGate() {
         )}
       </div>
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="grid shrink-0 grid-cols-4 gap-3">
         {history.slice(0, 8).map(h => (
           <div
             key={h.id}
@@ -73,8 +73,8 @@ export default function TvGate() {
               h.result === "green" ? "border-success/50 bg-success/5" : "border-destructive/50 bg-destructive/5"
             }`}
           >
-            <p className="truncate font-mono text-sm">{h.qr_ref}</p>
-            <p className="mt-1 text-lg font-bold uppercase">{h.result}</p>
+            <p className="truncate font-mono text-xl">{h.qr_ref}</p>
+            <p className="mt-1 text-xl font-bold uppercase">{h.result}</p>
           </div>
         ))}
       </div>

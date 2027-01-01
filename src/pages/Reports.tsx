@@ -132,7 +132,7 @@ export default function Reports() {
               <>
                 <header className="mb-3 flex items-baseline justify-between gap-4">
                   <div>
-                    <h3 className="text-base font-semibold">{report.title}</h3>
+                    <h2 className="text-base font-semibold">{report.title}</h2>
                     {report.subtitle && <p className="text-xs text-muted-foreground">{report.subtitle}</p>}
                   </div>
                   <p className="text-[11px] text-muted-foreground">{report.generatedAt}</p>

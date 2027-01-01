@@ -116,7 +116,7 @@ export default function Templates() {
       <PageHeader eyebrow="Setup" title="Label Template Library" description="Preset sizes only — width ≤ 100 mm, length ≤ 150 mm. Drag/drop designer is phase 2." />
       <div className="grid gap-6 lg:grid-cols-5">
         <div className="ols-card p-5 lg:col-span-2">
-          <h3 className="mb-3 text-sm font-semibold">Templates</h3>
+          <h2 className="mb-3 text-sm font-semibold">Templates</h2>
           <ul className="space-y-1.5">
             {templates.map(t => (
               <li key={t.id}>
@@ -132,7 +132,7 @@ export default function Templates() {
             ))}
           </ul>
 
-          <h4 className="mt-6 mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Edit</h4>
+          <h3 className="mt-6 mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Edit</h3>
           <div className="space-y-3 text-sm">
             <div>
               <label className="mb-1 block text-xs text-muted-foreground">Preset size</label>
@@ -166,7 +166,7 @@ export default function Templates() {
         </div>
 
         <div className="ols-card p-5 lg:col-span-3">
-          <h3 className="mb-3 text-sm font-semibold">Live preview · safe-area + barcode quiet zones</h3>
+          <h2 className="mb-3 text-sm font-semibold">Live preview · safe-area + barcode quiet zones</h2>
           <div className="flex justify-center py-4">
             <LabelPreview
               widthMm={size.w} heightMm={size.h}
