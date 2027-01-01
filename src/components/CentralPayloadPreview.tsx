@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import type { CentralScanSyncStatus } from "@/lib/centralScanStatus";
 import { statusLabel } from "@/lib/centralScanStatus";
 import { isCentralSubmitEnabled } from "@/lib/centralSubmit";
+import { staffMessage } from "@/lib/staffMessage";
 
 interface Props {
   title?: string;
@@ -25,7 +26,7 @@ interface Props {
 }
 
 export function CentralPayloadPreview({
-  title = "Central scan payload",
+  title = "Send to Central",
   payload,
   idempotencyKey,
   readyForCentral,
@@ -61,7 +62,7 @@ export function CentralPayloadPreview({
     try {
       await navigator.clipboard.writeText(json);
       setCopied(true);
-      toast.success("Payload JSON copied");
+      toast.success("Details copied");
       setTimeout(() => setCopied(false), 2000);
     } catch {
       toast.error("Could not copy to clipboard");
@@ -75,19 +76,14 @@ export function CentralPayloadPreview({
         <div className="flex flex-wrap gap-1">
           <Badge variant="outline">{statusLabel(syncStatus)}</Badge>
           {readyForCentral && syncStatus === "ready_to_submit" && (
-            <Badge className="bg-success/15 text-success hover:bg-success/20">Ready for Central sync</Badge>
+            <Badge className="bg-success/15 text-success hover:bg-success/20">Ready to send</Badge>
           )}
           {syncStatus === "submitted" && (
             <Badge className="bg-primary/15 text-primary">Submitted</Badge>
           )}
         </div>
       </div>
-      {userMessage && <p className="mb-2 text-xs text-muted-foreground">{userMessage}</p>}
-      {idempotencyKey && (
-        <p className="mb-2 break-all font-mono text-[11px] text-muted-foreground">
-          Idempotency key: <span className="text-foreground">{idempotencyKey}</span>
-        </p>
-      )}
+      {userMessage && <p className="mb-2 text-xs text-muted-foreground">{staffMessage(userMessage)}</p>}
       {centralReference && (
         <p className="mb-1 text-xs">
           Central reference: <span className="font-mono">{centralReference}</span>
@@ -99,17 +95,19 @@ export function CentralPayloadPreview({
         </p>
       )}
       {failureReason && (
-        <p className="mb-2 text-xs text-destructive">Failure: {failureReason}</p>
+        <p className="mb-2 text-xs text-destructive">Not sent: {staffMessage(failureReason)}</p>
       )}
       {json && (
         <>
-          <pre className="max-h-56 overflow-auto rounded-lg border bg-background p-3 text-[11px] leading-relaxed">
-            {json}
-          </pre>
+          <details className="text-xs">
+            <summary className="cursor-pointer text-muted-foreground">Details for support</summary>
+            {idempotencyKey && <p className="my-2 break-all font-mono">Reference: {idempotencyKey}</p>}
+            <pre className="max-h-56 overflow-auto rounded-lg border bg-background p-3 leading-relaxed">{json}</pre>
+          </details>
           <div className="mt-2 flex flex-wrap gap-2">
             <Button type="button" variant="outline" size="sm" onClick={copyJson}>
               {copied ? <Check size={14} className="mr-1" /> : <Copy size={14} className="mr-1" />}
-              Copy JSON
+              Copy details
             </Button>
             {showSubmit && (
               <Button
@@ -133,16 +131,13 @@ export function CentralPayloadPreview({
         </>
       )}
       {!submitEnabled && (
-        <p className="mt-2 text-[10px] text-muted-foreground">
-          Preview mode — enable <code className="text-[10px]">VITE_CENTRAL_SCAN_SUBMIT_ENABLED=true</code> to show submit controls.
+        <p className="mt-2 text-xs text-muted-foreground">
+          Sending to Central is switched off on this system.
         </p>
       )}
       {submitEnabled && submitDisabledReason && showSubmit && (
-        <p className="mt-2 text-[10px] text-warning-foreground/80">{submitDisabledReason}</p>
+        <p className="mt-2 text-xs text-warning-foreground/80">{submitDisabledReason}</p>
       )}
-      <p className="mt-2 text-[10px] text-muted-foreground">
-        Local preview is always available. Submit uses a signed server-side edge function — no secrets in the browser.
-      </p>
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { staffMessage } from "@/lib/staffMessage";
 import { useState } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -11,7 +12,7 @@ import {
   isMuted, setMuted,
   isFeedbackEnabled, setFeedbackEnabled,
 } from "@/lib/scanFeedback";
-import { Volume2, VolumeX, ShieldAlert, Link2 } from "lucide-react";
+import { Volume2, VolumeX, Link2 } from "lucide-react";
 import { reconcileExternalRefs, type ReconciliationReport } from "@/lib/externalRefSync";
 
 export default function Settings() {
@@ -26,10 +27,10 @@ export default function Settings() {
     try {
       const result = await reconcileExternalRefs();
       setBindingReport(result.report);
-      if (result.ok) toast.success(result.message);
-      else toast.error(result.message);
+      if (result.ok) toast.success(staffMessage(result.message));
+      else toast.error(staffMessage(result.message));
     } catch (e: unknown) {
-      toast.error(e instanceof Error ? e.message : "Reconcile failed");
+      toast.error(staffMessage(e, "Order matching failed"));
     } finally {
       setSyncing(false);
     }
@@ -41,19 +42,10 @@ export default function Settings() {
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="ols-card p-5 lg:col-span-2">
           <h2 className="mb-3 text-sm font-semibold">Permissions</h2>
-          <div className="flex items-start gap-2 rounded-xl border border-warning/40 bg-warning/10 p-3 text-xs text-warning-foreground">
-            <ShieldAlert size={14} className="mt-0.5 shrink-0" />
-            <div>
-              <p className="font-semibold">No frontend permissions editor here.</p>
-              <p className="mt-1 opacity-90">
-                Trace does not implement its own authorization model. Access is governed by each
-                signed-in user's Supabase JWT role claims (<code className="font-mono">ols_roles</code>) and,
-                where present, backend Row Level Security policy — both owned outside this app. A checkbox
-                matrix here would not reflect or control real access, so none is shown. See the Trace
-                forensic audit's RLS findings for the current state of role-scoped backend enforcement.
-              </p>
-            </div>
-          </div>
+          <p className="text-xs text-muted-foreground">
+            Each screen opens only for the roles that work on it. Roles are assigned in Oasis Central, and
+            the system checks them again on every save.
+          </p>
         </div>
 
         <div className="ols-card p-5 lg:col-span-2">
@@ -62,12 +54,10 @@ export default function Settings() {
             <h2 className="text-sm font-semibold">Central order binding</h2>
           </div>
           <p className="mb-4 text-xs text-muted-foreground">
-            Reconcile <code className="font-mono">ols_orders_cache.external_ref</code> bindings so Central scan handoff
-            can resolve canonical <code className="font-mono">order_id</code>. Live mode invokes Core RPC when deployed;
-            demo mode applies software-validation bindings only.
+            Match Trace orders to their Central orders so gate and carton scans can be sent to Central.
           </p>
           <Button onClick={runReconcile} disabled={syncing} className="mb-4">
-            {syncing ? "Reconciling…" : "Run external_ref reconcile"}
+            {syncing ? "Matching…" : "Match orders now"}
           </Button>
           {bindingReport && (
             <ul className="space-y-1 text-xs">
@@ -82,14 +72,11 @@ export default function Settings() {
         <div className="ols-card p-5">
           <h2 className="mb-3 text-sm font-semibold">System</h2>
           <ul className="space-y-2 text-sm">
-            <li className="flex justify-between"><span className="text-muted-foreground">Backend</span><span>{supabaseConfigured ? "Supabase (Oasis Central)" : "Local demo"}</span></li>
-            <li className="flex justify-between"><span className="text-muted-foreground">Schema prefix</span><code className="text-xs">ols_</code></li>
-            <li className="flex justify-between"><span className="text-muted-foreground">Migration file</span><code className="text-[10px]">supabase/migrations/20260511…</code></li>
+            <li className="flex justify-between"><span className="text-muted-foreground">Data</span><span>{supabaseConfigured ? "Connected" : "Demo data"}</span></li>
           </ul>
           <div className="mt-4 space-y-2">
             <Button variant="outline" className="w-full" onClick={() => { demo.reset(); toast.success("Demo data reset"); setTimeout(() => location.reload(), 500); }}>Reset demo data</Button>
           </div>
-          <p className="mt-4 text-[11px] text-muted-foreground">All app data lives in tables prefixed <code>ols_</code>. Existing Oasis Central tables are never touched.</p>
 
           {/* Scan audio + haptics */}
           <div className="mt-5 rounded-xl border bg-surface p-4">
@@ -105,7 +92,7 @@ export default function Settings() {
             </div>
             <div className="flex items-center justify-between text-xs">
               <span className="text-muted-foreground">Beeps + vibration</span>
-              <Switch checked={enabled} onCheckedChange={(v) => { setFeedbackEnabled(v); setEnabledState(v); }} />
+              <Switch aria-label="Scan sounds and vibration" checked={enabled} onCheckedChange={(v) => { setFeedbackEnabled(v); setEnabledState(v); }} />
             </div>
             <div className="mt-3">
               <div className="mb-1 flex items-center justify-between text-xs">

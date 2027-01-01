@@ -86,7 +86,7 @@ export default function AppShell() {
         <div className="flex items-center gap-2">
           <div className="h-8 w-8 rounded-lg bg-gradient-primary shadow-elevated" />
           <div>
-            <p className="text-[11px] font-semibold tracking-[0.18em] text-muted-foreground">OASIS</p>
+            <p className="text-xs font-semibold tracking-[0.18em] text-muted-foreground">OASIS</p>
             <p className="-mt-0.5 text-sm font-semibold">Label Studio</p>
           </div>
         </div>
@@ -105,14 +105,14 @@ export default function AppShell() {
         <div className="flex items-center gap-3 px-6 py-6">
           <div className="h-10 w-10 rounded-xl bg-gradient-gold shadow-gold" />
           <div>
-            <p className="text-[10px] font-semibold tracking-[0.22em] text-sidebar-foreground/70">OASIS BAKLAWA</p>
+            <p className="text-xs font-semibold tracking-[0.22em] text-sidebar-foreground/70">OASIS BAKLAWA</p>
             <p className="-mt-0.5 text-base font-semibold text-sidebar-accent-foreground">Label Studio</p>
           </div>
         </div>
         <nav className="px-3 pb-8">
           {Object.entries(grouped).map(([group, items]) => (
             <div key={group} className="mb-5">
-              <p className="mb-1 px-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-sidebar-foreground/45">{group}</p>
+              <p className="mb-1 px-3 text-xs font-semibold uppercase tracking-[0.18em] text-sidebar-foreground/45">{group}</p>
               {items.map(({ to, label, icon: Icon }) => (
                 <NavLink
                   key={to}
@@ -134,23 +134,23 @@ export default function AppShell() {
             </div>
           ))}
         </nav>
-        <div className="space-y-2 px-6 pb-6 text-[11px] text-sidebar-foreground/55">
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-sidebar-border/60 bg-sidebar-accent/40 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-sidebar-foreground/80">
+        <div className="space-y-2 px-6 pb-6 text-xs text-sidebar-foreground/55">
+          <div className="inline-flex items-center gap-1.5 rounded-full border border-sidebar-border/60 bg-sidebar-accent/40 px-2.5 py-1 text-xs font-semibold uppercase tracking-[0.12em] text-sidebar-foreground/80">
             {surfaceDisplayLabel(surface)}
           </div>
           <div className={cn(
-            "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em]",
+            "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold uppercase tracking-[0.14em]",
             mode === "live" ? "border-success/50 bg-success/15 text-success"
               : mode === "error" ? "border-destructive/50 bg-destructive/15 text-destructive"
               : "border-warning/50 bg-warning/15 text-warning"
           )}>
             <CircleDot size={10} />
-            {mode === "live" ? "Live Supabase Mode" : mode === "error" ? "Live Data Unavailable" : "Demo Mode"}
+            {mode === "live" ? "Live" : mode === "error" ? "Live Data Unavailable" : "Demo Mode"}
           </div>
           {session && (
             <button
               onClick={() => { void signOut(); }}
-              className="mt-2 flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-[11px] text-sidebar-foreground/70 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground"
+              className="mt-2 flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-xs text-sidebar-foreground/70 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground"
             >
               <LogOut size={12} />
               <span className="flex-1 truncate text-left">{session.user.email}</span>
@@ -171,16 +171,16 @@ export default function AppShell() {
         {!online && (
           <div className="border-b bg-destructive/15 px-6 py-2 text-xs font-semibold text-destructive no-print flex items-center justify-between gap-4">
             <span>Offline mode — actions are queued and will sync when the connection returns.</span>
-            {totalPending > 0 && <span className="rounded-full bg-destructive/30 px-2 py-0.5 text-[10px]">{totalPending} queued</span>}
+            {totalPending > 0 && <span className="rounded-full bg-destructive/30 px-2 py-0.5 text-xs">{totalPending} queued</span>}
           </div>
         )}
         {online && totalPending > 0 && (
           <div className="border-b bg-warning/15 px-6 py-2 text-xs font-semibold text-warning-foreground no-print flex items-center justify-between gap-4">
-            <span>{totalPending} action(s) waiting to sync to Supabase.</span>
+            <span>{totalPending} action(s) waiting to be saved.</span>
             {!readOnly && (
               <button
                 onClick={() => { void flushQueue(); void flushScanSubmitQueue(session); }}
-                className="rounded-full bg-warning/30 px-2 py-0.5 text-[10px] hover:bg-warning/40"
+                className="rounded-full bg-warning/30 px-2 py-0.5 text-xs hover:bg-warning/40"
               >
                 Retry now
               </button>
@@ -189,7 +189,7 @@ export default function AppShell() {
         )}
         {!supabaseConfigured && (
           <div className="border-b bg-warning/10 px-6 py-2 text-xs text-warning-foreground/80 no-print">
-            Demo mode — add <code className="font-mono">VITE_SUPABASE_URL</code> and <code className="font-mono">VITE_SUPABASE_ANON_KEY</code>.
+            Demo mode: sample data only. Nothing is saved to the live system.
           </div>
         )}
         <div className="mx-auto max-w-[1400px] px-4 py-6 md:px-8 md:py-8 animate-fade-in">

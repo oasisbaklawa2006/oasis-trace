@@ -1,3 +1,4 @@
+import { staffMessage } from "@/lib/staffMessage";
 import { useEffect, useState, useCallback, useRef } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -17,7 +18,6 @@ import { submitWithOfflineRetry } from "@/lib/scanSubmitQueue";
 import type { CentralSubmitResult } from "@/lib/centralSubmit";
 import type { CentralScanSyncStatus } from "@/lib/centralScanStatus";
 import type { Carton, FinancePi, GateScanRow, OrderCache, ShippingLabelRow } from "@/lib/types";
-import { errorMessage } from "@/lib/utils";
 import { captureLeap13Evidence } from "@/lib/leap13Evidence";
 
 export default function GateScan() {
@@ -87,7 +87,7 @@ export default function GateScan() {
       if (kind === "legacy") {
         feedback("error");
         toast.error("Barcode format invalid", {
-          description: "Legacy CTN-YYYYMMDD barcodes use shipping QR at gate. Scan CTN-SO-* for Central gate check.",
+          description: "Older carton barcodes do not work here. Scan the shipping QR, or a CTN-SO order barcode.",
         });
         return;
       }
@@ -112,7 +112,7 @@ export default function GateScan() {
       });
       void reload();
     } catch (err: unknown) {
-      const msg = errorMessage(err, "Scan failed");
+      const msg = staffMessage(err, "Scan failed");
       setScanError(msg);
       toast.error(msg, { duration: Infinity });
       feedback("error");
@@ -142,10 +142,10 @@ export default function GateScan() {
     });
     setSubmitResult(r);
     setSubmitting(false);
-    if (r.ok) toast.success(r.message);
-    else if (r.duplicate) toast.warning(r.message);
-    else if (r.queued) toast.info(r.message);
-    else toast.error(r.message);
+    if (r.ok) toast.success(staffMessage(r.message));
+    else if (r.duplicate) toast.warning(staffMessage(r.message));
+    else if (r.queued) toast.info(staffMessage(r.message));
+    else toast.error(staffMessage(r.message));
   }
 
   async function handleRetryCentral() {
@@ -159,10 +159,10 @@ export default function GateScan() {
     });
     setSubmitResult(r);
     setSubmitting(false);
-    if (r.ok) toast.success(r.message);
-    else if (r.duplicate) toast.warning(r.message);
-    else if (r.queued) toast.info(r.message);
-    else toast.error(r.message);
+    if (r.ok) toast.success(staffMessage(r.message));
+    else if (r.duplicate) toast.warning(staffMessage(r.message));
+    else if (r.queued) toast.info(staffMessage(r.message));
+    else toast.error(staffMessage(r.message));
   }
 
   const fastScan = typeof window !== "undefined" && window.matchMedia("(max-width: 640px)").matches;
@@ -176,7 +176,7 @@ export default function GateScan() {
       <PageHeader
         eyebrow="Security"
         title="Exit Gate Scan Control"
-        description="Scan CTN-SO for a Central order observation, or shipping QR for legacy dispatch clearance."
+        description="Scan CTN-SO for a Central order observation, or a shipping QR to clear an older dispatch."
       />
 
       <div className="grid gap-6 lg:grid-cols-3">
@@ -196,7 +196,7 @@ export default function GateScan() {
           </div>
 
           <p className="mt-2 text-xs text-muted-foreground">
-            Central gate: <span className="font-mono">CTN-SO-2026-000136</span> · Legacy: shipping QR / <span className="font-mono">CTN-YYYYMMDD-####</span> on carton only
+            Central gate: <span className="font-mono">CTN-SO-2026-000136</span> · Older dispatches: shipping QR / <span className="font-mono">CTN-YYYYMMDD-####</span> on carton only
           </p>
 
           {scanError && (
@@ -219,7 +219,7 @@ export default function GateScan() {
               <div>
                 <ScanLine size={48} className="mx-auto mb-2" />
                 <p className="text-xl font-semibold">{confirmedObservation
-                  ? "Order barcode observation recorded by Core. No Gate clearance granted."
+                  ? "Order barcode observation recorded. No Gate clearance granted."
                   : "Order barcode observation only. No Gate clearance granted."}</p>
               </div>
             ) : showGreen ? (
@@ -242,7 +242,7 @@ export default function GateScan() {
           </div>
 
           <CentralPayloadPreview
-            title="Central dispatch_gate payload"
+            title="Gate check for Central"
             payload={ctnResult?.payload ?? null}
             idempotencyKey={ctnResult?.idempotencyKey}
             readyForCentral={!!ctnResult?.readyForCentral}
@@ -250,7 +250,7 @@ export default function GateScan() {
             syncStatus={syncStatus}
             canSubmit={canSubmitCentral}
             submitDisabledReason={
-              !canSubmitCentral ? "Dispatch or security role required (JWT ols_roles)" : undefined
+              !canSubmitCentral ? "Only dispatch or security staff can send this." : undefined
             }
             onSubmitToCentral={handleSubmitCentral}
             onRetry={handleRetryCentral}

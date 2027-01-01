@@ -1,3 +1,4 @@
+import { staffMessage } from "@/lib/staffMessage";
 import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -23,7 +24,6 @@ import { submitWithOfflineRetry } from "@/lib/scanSubmitQueue";
 import type { CentralSubmitResult } from "@/lib/centralSubmit";
 import type { CentralScanSyncStatus } from "@/lib/centralScanStatus";
 import type { Carton, CartonContent, OrderCache, ProductionLabel } from "@/lib/types";
-import { errorMessage } from "@/lib/utils";
 import { executeGovernedPrint, NO_PHYSICAL_PRINT_NOTE } from "@/lib/governedPrint";
 import { loadCompanyIdentity, useCompanyIdentity } from "@/lib/companyIdentity";
 import { buildCartonLabelPayload, cartonCompanyLines } from "@/lib/labelPayloads";
@@ -117,7 +117,7 @@ export default function Cartonization() {
       if (display.centralBarcode) toast.success(`Carton started · Central barcode ${display.centralBarcode}`);
       else toast.success(`Carton ${c.carton_no} created (legacy/local barcode)`);
     } catch (err: unknown) {
-      const msg = errorMessage(err, "Failed to create carton");
+      const msg = staffMessage(err, "Failed to create carton");
       setCartonError(msg);
       toast.error(msg, { duration: Infinity });
     }
@@ -143,7 +143,7 @@ export default function Cartonization() {
       }
       setIdentityScan("");
     } catch (err: unknown) {
-      const msg = errorMessage(err, "Failed to verify carton identity");
+      const msg = staffMessage(err, "Failed to verify carton identity");
       setCartonError(msg);
       toast.error(msg, { duration: Infinity });
     }
@@ -191,7 +191,7 @@ export default function Cartonization() {
       setScanInput("");
       feedback("ok");
     } catch (err: unknown) {
-      const msg = errorMessage(err, "Failed to add label to carton");
+      const msg = staffMessage(err, "Failed to add label to carton");
       setCartonError(msg);
       toast.error(msg, { duration: Infinity });
     }
@@ -248,7 +248,7 @@ export default function Cartonization() {
       setAllCartons(allC);
       setRecentCartons(allC.slice(0, 6));
     } catch (err: unknown) {
-      const msg = errorMessage(err, "Failed to finalize carton");
+      const msg = staffMessage(err, "Failed to finalize carton");
       setCartonError(msg);
       toast.error(msg, { duration: Infinity });
     } finally {
@@ -270,12 +270,12 @@ export default function Cartonization() {
         session,
       });
       setSubmitResult(r);
-      if (r.ok) toast.success(r.message);
-      else if (r.duplicate) toast.warning(r.message);
-      else if (r.queued) toast.info(r.message);
-      else toast.error(r.message);
+      if (r.ok) toast.success(staffMessage(r.message));
+      else if (r.duplicate) toast.warning(staffMessage(r.message));
+      else if (r.queued) toast.info(staffMessage(r.message));
+      else toast.error(staffMessage(r.message));
     } catch (err: unknown) {
-      const msg = errorMessage(err, "Failed to submit carton identity to Central");
+      const msg = staffMessage(err, "Failed to submit carton identity to Central");
       setCartonError(msg);
       toast.error(msg, { duration: Infinity });
     } finally {
@@ -295,12 +295,12 @@ export default function Cartonization() {
         session,
       });
       setSubmitResult(r);
-      if (r.ok) toast.success(r.message);
-      else if (r.duplicate) toast.warning(r.message);
-      else if (r.queued) toast.info(r.message);
-      else toast.error(r.message);
+      if (r.ok) toast.success(staffMessage(r.message));
+      else if (r.duplicate) toast.warning(staffMessage(r.message));
+      else if (r.queued) toast.info(staffMessage(r.message));
+      else toast.error(staffMessage(r.message));
     } catch (err: unknown) {
-      const msg = errorMessage(err, "Failed to retry carton identity submission");
+      const msg = staffMessage(err, "Failed to retry carton identity submission");
       setCartonError(msg);
       toast.error(msg, { duration: Infinity });
     } finally {
@@ -319,7 +319,7 @@ export default function Cartonization() {
             <div className="flex-1 min-w-[180px]">
               <Label className="mb-1.5 block text-xs font-medium text-muted-foreground">Order</Label>
               <Select value={orderRef} onValueChange={setOrderRef} disabled={!!carton}>
-                <SelectTrigger><SelectValue placeholder="Select order" /></SelectTrigger>
+                <SelectTrigger aria-label="Order"><SelectValue placeholder="Select order" /></SelectTrigger>
                 <SelectContent>{orders.map(o => <SelectItem key={o.id} value={o.order_number}>{o.order_number} — {o.customer_name}</SelectItem>)}</SelectContent>
               </Select>
             </div>
@@ -351,7 +351,7 @@ export default function Cartonization() {
                   <p className="font-mono text-lg font-semibold">{carton.carton_no}</p>
                   <p className="text-xs text-muted-foreground">{carton.order_ref} · {carton.customer_name}</p>
                   {barcodeDisplay?.centralBarcode && <p className="mt-1 font-mono text-xs text-primary">Central barcode: {barcodeDisplay.centralBarcode}</p>}
-                  <p className="font-mono text-[11px] text-muted-foreground">Legacy/local barcode: {barcodeDisplay?.legacyBarcode || carton.carton_no}</p>
+                  <p className="font-mono text-xs text-muted-foreground">Older barcode: {barcodeDisplay?.legacyBarcode || carton.carton_no}</p>
                 </div>
                 <StatusPill status="draft" />
               </div>
@@ -371,14 +371,14 @@ export default function Cartonization() {
                     <Button onClick={() => { void verifyCartonIdentity(); }} variant="secondary"><ScanBarcode size={16} /></Button>
                   </div>
                   <CentralPayloadPreview
-                    title="Central carton identity payload"
+                    title="Carton check for Central"
                     payload={identityResult?.payload ?? null}
                     idempotencyKey={identityResult?.idempotencyKey}
                     readyForCentral={!!identityResult?.readyForCentral}
                     userMessage={identityResult?.userMessage}
                     syncStatus={identitySyncStatus}
                     canSubmit={canSubmitCentral}
-                    submitDisabledReason={!canSubmitCentral ? "Dispatch or security role required (JWT ols_roles)" : undefined}
+                    submitDisabledReason={!canSubmitCentral ? "Only dispatch or security staff can send this." : undefined}
                     onSubmitToCentral={handleSubmitCentral}
                     onRetry={handleRetryCentral}
                     submitting={submitting}
@@ -435,7 +435,7 @@ export default function Cartonization() {
                 `Order ${carton?.order_ref || "—"}`,
                 `Carton ${carton?.carton_index ?? "—"} · Items ${contents.length}`,
                 `Net ${contents.reduce((s, c) => s + (c.label?.net_weight || 0), 0).toFixed(2)} kg`,
-                barcodeDisplay?.centralBarcode ? `Central ${barcodeDisplay.centralBarcode}` : `Legacy ${barcodeDisplay?.legacyBarcode || "—"}`,
+                barcodeDisplay?.centralBarcode ? `Central ${barcodeDisplay.centralBarcode}` : `Code ${barcodeDisplay?.legacyBarcode || "—"}`,
                 ...cartonCompanyLines(companyPreview),
               ]}
               barcode={barcodeDisplay?.labelBarcode || "CTN-PREVIEW-0001"}
@@ -444,7 +444,7 @@ export default function Cartonization() {
 
           <div className="mt-5 flex items-start gap-2 rounded-xl bg-warning/10 p-3 text-xs text-warning-foreground/80">
             <AlertTriangle size={14} className="mt-0.5 shrink-0" />
-            Central orders require CTN-SO identity verification before pack. Legacy orders use local CTN-YYYYMMDD IDs only.
+            Central orders require CTN-SO identity verification before pack. Older orders use CTN-date numbers only.
           </div>
         </div>
       </div>
@@ -465,7 +465,7 @@ export default function Cartonization() {
                   return (
                     <tr key={c.id} className="border-t">
                       <td className="px-3 py-2 font-mono text-xs">{c.carton_no}</td>
-                      <td className="px-3 py-2 font-mono text-[10px]">{d.centralBarcode || "—"}</td>
+                      <td className="px-3 py-2 font-mono text-xs">{d.centralBarcode || "—"}</td>
                       <td className="px-3 py-2">{c.order_ref}</td>
                       <td className="px-3 py-2">{c.customer_name}</td>
                       <td className="px-3 py-2">{c.net_weight?.toFixed?.(2) || "—"} kg</td>

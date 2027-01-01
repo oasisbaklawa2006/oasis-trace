@@ -33,7 +33,7 @@ it.each([true, false])("keeps confirmed CTN-SO receipt neutral (first submit: %s
   const pending = await screen.findByText("Order barcode observation only. No Gate clearance granted.");
   expect(pending.closest('[role="status"]')).not.toHaveClass("border-success");
   fireEvent.click(submit);
-  const confirmed = await screen.findByText("Order barcode observation recorded by Core. No Gate clearance granted.");
+  const confirmed = await screen.findByText("Order barcode observation recorded. No Gate clearance granted.");
   const status = confirmed.closest('[role="status"]');
   expect(status).toBeInTheDocument();
   expect(status).not.toHaveClass("border-success");

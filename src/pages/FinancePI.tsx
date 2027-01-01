@@ -1,3 +1,4 @@
+import { staffMessage } from "@/lib/staffMessage";
 import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -10,7 +11,6 @@ import { ScanBarcode, BadgeCheck, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 import { StatusPill } from "@/components/StatusPill";
 import type { Carton, CartonContent, DplCarton, FinancePi, FinancePiCarton, ProductionLabel } from "@/lib/types";
-import { errorMessage } from "@/lib/utils";
 import { rollupBySku } from "@/lib/piRollup";
 import { validateCartonForPi } from "@/lib/dplMembership";
 import { validatePackedCartonForDownstream } from "@/lib/packingContract";
@@ -73,7 +73,7 @@ export default function FinancePI() {
       toast.success(`Carton ${c.carton_no} added to PI ${pi.pi_no}`);
       await reload();
     } catch (err: unknown) {
-      const msg = errorMessage(err, "Failed to add carton to PI");
+      const msg = staffMessage(err, "Failed to add carton to PI");
       setPiError(msg);
       toast.error(msg, { duration: Infinity });
     }
@@ -94,7 +94,7 @@ export default function FinancePI() {
       setActive(null); setInvoiceRef("");
       await reload();
     } catch (err: unknown) {
-      const msg = errorMessage(err, "Failed to clear PI");
+      const msg = staffMessage(err, "Failed to clear PI");
       setPiError(msg);
       toast.error(msg, { duration: Infinity });
     } finally {
@@ -139,7 +139,7 @@ export default function FinancePI() {
               <p className="mt-2 text-xs">{linkedCartons.length} carton(s) attached</p>
               <div className="mt-3 space-y-2">
                 <Label className="text-xs">Invoice reference</Label>
-                <Input value={invoiceRef} onChange={e => setInvoiceRef(e.target.value)} placeholder="INV-2026-…" />
+                <Input aria-label="Invoice number" value={invoiceRef} onChange={e => setInvoiceRef(e.target.value)} placeholder="INV-2026-…" />
                 <Button onClick={clearPI} disabled={isSubmitting} className="w-full bg-gradient-gold text-accent-foreground shadow-gold">
                   <BadgeCheck size={16} className="mr-1.5" /> Mark Cleared
                 </Button>
@@ -204,7 +204,7 @@ export default function FinancePI() {
                     ))}
                   </tbody>
                 </table>
-                <p className="mt-3 flex items-start gap-1.5 text-[11px] text-warning-foreground/80">
+                <p className="mt-3 flex items-start gap-1.5 text-xs text-warning-foreground/80">
                   <AlertTriangle size={12} className="mt-0.5 shrink-0" />
                   Cannot compare against original order quantities — Trace does not own or read per-SKU
                   order line items (only order/customer identity is cached here; Sales Order line data is

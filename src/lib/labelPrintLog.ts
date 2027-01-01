@@ -85,4 +85,4 @@ export async function recordLabelGenerated(opts: {
 
 /** User-facing note clarifying what "generated" does and does not mean. */
 export const NO_PHYSICAL_PRINT_NOTE =
-  "Label command generated (TSPL) — no printer transport is connected yet, so this has not physically printed.";
+  "Label prepared. No printer is connected, so it has not physically printed.";

@@ -1,3 +1,4 @@
+import { staffMessage } from "@/lib/staffMessage";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -6,7 +7,6 @@ import { signIn } from "@/lib/auth";
 import { supabaseConfigured } from "@/lib/supabase";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
-import { errorMessage } from "@/lib/utils";
 
 export default function Login() {
   const [email, setEmail] = useState("");
@@ -20,7 +20,7 @@ export default function Login() {
       await signIn(email.trim(), password);
       toast.success("Welcome back");
     } catch (err: unknown) {
-      toast.error(errorMessage(err, "Login failed"));
+      toast.error(staffMessage(err, "Login failed"));
     } finally {
       setLoading(false);
     }
@@ -32,18 +32,18 @@ export default function Login() {
         <div className="mb-8 flex items-center gap-3">
           <div className="h-12 w-12 rounded-xl bg-gradient-gold shadow-gold" />
           <div>
-            <p className="text-[10px] font-semibold tracking-[0.22em] text-muted-foreground">OASIS BAKLAWA</p>
+            <p className="text-xs font-semibold tracking-[0.22em] text-muted-foreground">OASIS BAKLAWA</p>
             <h1 className="text-2xl font-semibold">Label Studio</h1>
           </div>
         </div>
 
         <div className="rounded-2xl border bg-card p-6 shadow-soft">
           <h2 className="mb-1 text-lg font-semibold">Sign in</h2>
-          <p className="mb-6 text-sm text-muted-foreground">Use your Oasis Supabase credentials.</p>
+          <p className="mb-6 text-sm text-muted-foreground">Use your Oasis staff email and password.</p>
 
           {!supabaseConfigured ? (
             <div className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs text-warning-foreground">
-              Supabase env vars are missing. Set <code className="font-mono">VITE_SUPABASE_URL</code> and <code className="font-mono">VITE_SUPABASE_ANON_KEY</code> to enable login.
+              This device is not connected to the system. Ask an administrator.
             </div>
           ) : (
             <form onSubmit={onSubmit} className="space-y-4">
@@ -62,8 +62,8 @@ export default function Login() {
           )}
         </div>
 
-        <p className="mt-6 text-center text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
-          {supabaseConfigured ? "Supabase Mode" : "Demo Mode"}
+        <p className="mt-6 text-center text-xs uppercase tracking-[0.18em] text-muted-foreground">
+          {supabaseConfigured ? "Live" : "Demo Mode"}
         </p>
       </div>
     </div>

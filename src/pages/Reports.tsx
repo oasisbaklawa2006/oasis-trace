@@ -1,3 +1,4 @@
+import { staffMessage } from "@/lib/staffMessage";
 import { useCallback, useEffect, useState } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -11,7 +12,6 @@ import { exportPDF, type Watermark } from "@/lib/pdfExport";
 import { Download, Printer, FileText, BarChart3, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/EmptyState";
-import { errorMessage } from "@/lib/utils";
 
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
 
@@ -44,7 +44,7 @@ export default function Reports() {
       } else {
         toast.success(`${r.rows.length} row(s)`);
       }
-    } catch (e: unknown) { toast.error("Report failed", { description: errorMessage(e) }); }
+    } catch (e: unknown) { toast.error("Report failed", { description: staffMessage(e) }); }
     finally { setBusy(false); }
   }, [cfg, term, from, to]);
 
@@ -69,7 +69,7 @@ export default function Reports() {
               </button>
             ))}
           </div>
-          <p className="mt-4 text-[10px] text-muted-foreground">
+          <p className="mt-4 text-xs text-muted-foreground">
             Default window: last 7 days. Hard cap: {HARD_ROW_CAP.toLocaleString()} rows.
           </p>
         </aside>
@@ -79,19 +79,19 @@ export default function Reports() {
             {cfg.needsTerm && (
               <div className="flex-1 min-w-[180px]">
                 <Label className="mb-1.5 block text-xs">Search term (label / batch / SKU)</Label>
-                <Input value={term} onChange={e => setTerm(e.target.value)} placeholder="e.g. PL-20260511-9303" className="font-mono" />
+                <Input aria-label="Search term" value={term} onChange={e => setTerm(e.target.value)} placeholder="e.g. PL-20260511-9303" className="font-mono" />
               </div>
             )}
             {!cfg.needsTerm && (
               <>
-                <div><Label className="mb-1.5 block text-xs">From</Label><Input type="date" value={from} onChange={e => setFrom(e.target.value)} /></div>
-                <div><Label className="mb-1.5 block text-xs">To</Label><Input type="date" value={to} onChange={e => setTo(e.target.value)} /></div>
+                <div><Label className="mb-1.5 block text-xs">From</Label><Input aria-label="From date" type="date" value={from} onChange={e => setFrom(e.target.value)} /></div>
+                <div><Label className="mb-1.5 block text-xs">To</Label><Input aria-label="To date" type="date" value={to} onChange={e => setTo(e.target.value)} /></div>
               </>
             )}
             <div>
               <Label className="mb-1.5 block text-xs">Watermark</Label>
               <Select value={watermark} onValueChange={(v) => setWatermark(v as Watermark | "NONE")}>
-                <SelectTrigger className="w-[140px]"><SelectValue /></SelectTrigger>
+                <SelectTrigger aria-label="Watermark" className="w-[140px]"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="NONE">None</SelectItem>
                   <SelectItem value="DRAFT">DRAFT</SelectItem>
@@ -135,7 +135,7 @@ export default function Reports() {
                     <h2 className="text-base font-semibold">{report.title}</h2>
                     {report.subtitle && <p className="text-xs text-muted-foreground">{report.subtitle}</p>}
                   </div>
-                  <p className="text-[11px] text-muted-foreground">{report.generatedAt}</p>
+                  <p className="text-xs text-muted-foreground">{report.generatedAt}</p>
                 </header>
                 {report.rows.length === 0 ? (
                   <p className="py-10 text-center text-sm text-muted-foreground">No rows.</p>

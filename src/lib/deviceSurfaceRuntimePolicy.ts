@@ -37,7 +37,7 @@ export function runtimeRouteAccessForSurface(
       readOnly: true,
       guidance:
         path === "/gate"
-          ? "Use the dedicated /tv/gate display. Interactive Gate Scan is disabled on TV."
+          ? "Use the Gate TV screen. Gate Scan is not available on TV displays."
           : "Interactive Print Logs/reprint controls are disabled on TV displays.",
     };
   }
