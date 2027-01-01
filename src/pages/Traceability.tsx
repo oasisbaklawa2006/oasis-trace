@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import EmptyText from "@/components/EmptyText";
 import { PageHeader } from "@/components/PageHeader";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -127,7 +128,7 @@ export default function Traceability() {
         {showResults && (
           <div className="mt-4 space-y-1">
             {results.length === 0 ? (
-              <p className="py-6 text-center text-sm text-muted-foreground">No matches across entities.</p>
+              <EmptyText className="py-6 text-center text-sm text-muted-foreground">No matches across entities.</EmptyText>
             ) : results.map(r => (
               <button key={`${r.kind}-${r.id}`} onClick={() => pick(r)} className="flex w-full items-center justify-between rounded-xl border bg-surface px-3 py-2 text-left text-sm hover:bg-secondary">
                 <div className="min-w-0">
@@ -154,7 +155,7 @@ export default function Traceability() {
                 }} />}
               </Node>
               <Node icon={Boxes} title="Stock & Movements" resolved={(chain.labelMovements?.length || 0) > 0}>
-                {(chain.labelMovements?.length || 0) === 0 ? <p className="text-xs text-muted-foreground">No movements logged.</p> :
+                {(chain.labelMovements?.length || 0) === 0 ? <EmptyText className="text-xs text-muted-foreground">No movements logged.</EmptyText> :
                   <ul className="space-y-1 text-xs">
                     {chain.labelMovements!.map((m) => (
                       <li key={m.id} className="flex items-center gap-2">
