@@ -19,7 +19,6 @@ export type OlsRole =
   | "display";
 
 const SUBMIT_ROLES: OlsRole[] = ["admin", "dispatch", "security"];
-const REPRINT_APPROVE_ROLES: OlsRole[] = ["admin"];
 
 export function getOlsRolesFromSession(session: Session | null | undefined): OlsRole[] {
   if (!session?.user) return [];
@@ -103,10 +102,21 @@ export function resolveOlsRoles(session: Session | null | undefined): OlsRole[] 
   return getDemoFallbackRoles();
 }
 
+const coreReprintApproval = new Map<string, boolean>();
+
+/** Asks Core who may approve reprints, so Trace keeps no second approver list. */
+async function loadReprintApproval(session: Session | null | undefined): Promise<void> {
+  const id = session?.user?.id;
+  if (!id || coreReprintApproval.has(id)) return;
+  const { data, error } = await supabase!.rpc("trace_reprint_approver_allowed_v1");
+  if (!error && typeof data === "boolean") coreReprintApproval.set(id, data);
+}
+
 export async function ensureRoles(session: Session | null | undefined): Promise<void> {
   if (!supabase) return;
   try {
     await loadCoreRoles(session, () => supabase!.rpc("get_current_user_roles"));
+    await loadReprintApproval(session);
   } catch {
     // Without an answer the user simply has no screen-level roles; Core still refuses writes.
   }
@@ -117,7 +127,8 @@ export function canSubmitCentralScan(session: Session | null | undefined): boole
 }
 
 export function canApproveReprint(session: Session | null | undefined): boolean {
-  return resolveOlsRoles(session).some(r => REPRINT_APPROVE_ROLES.includes(r));
+  if (supabaseConfigured) return coreReprintApproval.get(session?.user?.id ?? "") === true;
+  return resolveOlsRoles(session).includes("admin");
 }
 
 export function requireSubmitRole(session: Session | null | undefined): void {
