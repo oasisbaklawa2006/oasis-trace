@@ -1,4 +1,5 @@
 import { staffMessage } from "@/lib/staffMessage";
+import EmptyText from "@/components/EmptyText";
 import { useEffect, useMemo, useState } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -348,7 +349,7 @@ export default function ProductionEntry() {
       <section className="mt-8 ols-card p-5">
         <h2 className="mb-3 text-sm font-semibold">Recent production labels</h2>
         {recent.length === 0 ? (
-          <p className="py-6 text-center text-sm text-muted-foreground">Nothing yet. Create your first batch above.</p>
+          <EmptyText className="py-6 text-center text-sm text-muted-foreground">Nothing yet. Create your first batch above.</EmptyText>
         ) : (
           <div className="overflow-x-auto">
             <table className="min-w-full text-sm">

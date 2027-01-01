@@ -1,4 +1,5 @@
 import { staffMessage } from "@/lib/staffMessage";
+import EmptyText from "@/components/EmptyText";
 import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -149,7 +150,7 @@ export default function FinancePI() {
 
           <div className="mt-5">
             <p className="ols-section-title mb-2">Recent PIs</p>
-            {pis.length === 0 ? <p className="text-xs text-muted-foreground">No PIs yet.</p> :
+            {pis.length === 0 ? <EmptyText className="text-xs text-muted-foreground">No PIs yet.</EmptyText> :
               <ul className="space-y-1.5">
                 {pis.map(p => (
                   <li key={p.id} className="flex items-center justify-between rounded-lg border bg-surface px-3 py-2 text-xs">

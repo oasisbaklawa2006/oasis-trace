@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { useLoadFailed } from "@/hooks/useLoadFailed";
+import EmptyText from "@/components/EmptyText";
 import { PageHeader } from "@/components/PageHeader";
 import { listTable } from "@/lib/data";
 import { Factory, PackageCheck, Receipt, Tag, ShieldAlert, Printer, RotateCcw, Activity, ScanLine, Truck } from "lucide-react";
@@ -35,6 +37,8 @@ export default function Dashboard() {
     setReprints(await listTable<ReprintRow>("ols_reprint_requests", { order: "created_at", limit: 50 }));
   }
   useEffect(() => { reload(); const t = setInterval(reload, 30_000); return () => clearInterval(t); }, []);
+
+  const failed = useLoadFailed();
 
   const today = new Date().toDateString();
   type DatedRow = { created_at?: string; packed_at?: string; cleared_at?: string };
@@ -85,9 +89,9 @@ export default function Dashboard() {
                 <c.icon size={18} />
               </div>
             </div>
-            <p className="ols-stat-num mt-3">{c.value}</p>
+            <p className="ols-stat-num mt-3">{failed ? "—" : c.value}</p>
             <p className="mt-1 text-xs text-muted-foreground">{c.label}</p>
-            {c.hint && <p className="mt-0.5 text-xs text-muted-foreground">{c.hint}</p>}
+            {c.hint && !failed && <p className="mt-0.5 text-xs text-muted-foreground">{c.hint}</p>}
           </div>
         ))}
       </div>
@@ -95,7 +99,7 @@ export default function Dashboard() {
       {/* Printer status strip */}
       <section className="mt-6 ols-card p-4">
         <p className="ols-section-title mb-2">Printers</p>
-        {printers.length === 0 ? <p className="text-sm text-muted-foreground">No printers configured.</p> : (
+        {printers.length === 0 ? <EmptyText className="text-sm text-muted-foreground">No printers configured.</EmptyText> : (
           <div className="flex flex-wrap gap-2">
             {printers.map(p => (
               <div key={p.id} className="flex items-center gap-2 rounded-xl border bg-surface px-3 py-2">
@@ -121,7 +125,7 @@ export default function Dashboard() {
             <Activity size={16} className="text-muted-foreground" />
           </header>
           {activity.length === 0 ? (
-            <p className="py-6 text-center text-sm text-muted-foreground">Activity will appear here.</p>
+            <EmptyText className="py-6 text-center text-sm text-muted-foreground">Activity will appear here.</EmptyText>
           ) : (
             <ul className="divide-y">
               {activity.map(a => (
@@ -140,7 +144,7 @@ export default function Dashboard() {
           <p className="ols-section-title">Recent labels</p>
           <h2 className="mb-3 text-base font-semibold">Latest origin labels</h2>
           {labels.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No production yet.</p>
+            <EmptyText className="text-sm text-muted-foreground">No production yet.</EmptyText>
           ) : (
             <div className="space-y-2">
               {labels.slice(0, 6).map(l => (

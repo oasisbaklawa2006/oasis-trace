@@ -1,4 +1,5 @@
 import { staffMessage } from "@/lib/staffMessage";
+import EmptyText from "@/components/EmptyText";
 import { useCallback, useEffect, useState } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -44,7 +45,11 @@ export default function Reports() {
       } else {
         toast.success(`${r.rows.length} row(s)`);
       }
-    } catch (e: unknown) { toast.error("Report failed", { description: staffMessage(e) }); }
+    } catch (e: unknown) {
+      // The previous report must not stay under the newly chosen name or dates.
+      setReport(null);
+      toast.error("Report failed", { description: staffMessage(e) });
+    }
     finally { setBusy(false); }
   }, [cfg, term, from, to]);
 
@@ -138,7 +143,7 @@ export default function Reports() {
                   <p className="text-xs text-muted-foreground">{report.generatedAt}</p>
                 </header>
                 {report.rows.length === 0 ? (
-                  <p className="py-10 text-center text-sm text-muted-foreground">No rows.</p>
+                  <EmptyText className="py-10 text-center text-sm text-muted-foreground">No rows.</EmptyText>
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="min-w-full text-xs">
