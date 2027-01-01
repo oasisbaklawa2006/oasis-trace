@@ -5,10 +5,10 @@ import { mmToPx } from "@/lib/labelGeometry";
 
 const width = (px: number) => vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(px);
 afterEach(() => vi.restoreAllMocks());
-// The component renders one fitting box holding the full-size label.
-const parts = (root: HTMLElement) => {
-  const box = root.firstElementChild as HTMLElement;
-  return { box, label: box.firstElementChild as HTMLElement };
+// The component renders one fitting box holding the full-size label, in that order.
+const parts = (root: ParentNode) => {
+  const [box, label] = root.querySelectorAll<HTMLDivElement>("div");
+  return { box, label };
 };
 
 it("shrinks to the card it sits in", () => {
